@@ -20,6 +20,10 @@ const DEEPSEEK_PRICING_URL =
   "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/";
 const ZHIPU_PRICING_URL =
   "https://docs.bigmodel.cn/cn/guide/start/pricing";
+const COMMAND_CODE_PRICING_URL = "https://commandcode.ai/pricing";
+const USD_CNY_REFERENCE_URL =
+  "https://api.frankfurter.dev/v1/latest?from=USD&to=CNY";
+const USD_TO_CNY_REFERENCE = 6.7038;
 
 const DEEPSEEK_FLASH_PEAK = Object.freeze({
   vendorLabel: "DeepSeek",
@@ -86,6 +90,29 @@ export const PRICE_CATALOG: Readonly<Record<string, ModelPrice>> = Object.freeze
     basis: "官方人民币目录价",
     note: "缓存存储限时免费，未计入估算。",
   }),
+  "openai/gpt-5.6-sol": Object.freeze({
+    modelId: "openai/gpt-5.6-sol",
+    displayName: "GPT-5.6 Sol",
+    vendorLabel: "OpenAI",
+    inputPerMillion: 5 * USD_TO_CNY_REFERENCE,
+    cachedInputPerMillion: 0.5 * USD_TO_CNY_REFERENCE,
+    outputPerMillion: 30 * USD_TO_CNY_REFERENCE,
+    sourceName: "Command Code 模型目录价（美元换算）",
+    sourceUrl: COMMAND_CODE_PRICING_URL,
+    basis: "Command Code 公开目录价 × 2026-12-18 参考汇率 6.7038",
+  }),
+  "openai/gpt-6-luna": Object.freeze({
+    modelId: "openai/gpt-6-luna",
+    displayName: "GPT-6 Luna",
+    vendorLabel: "OpenAI",
+    inputPerMillion: 0.1 * USD_TO_CNY_REFERENCE,
+    cachedInputPerMillion: 0.01 * USD_TO_CNY_REFERENCE,
+    outputPerMillion: 0.5 * USD_TO_CNY_REFERENCE,
+    sourceName: "Command Code 模型目录价（美元换算）",
+    sourceUrl: COMMAND_CODE_PRICING_URL,
+    basis: "不超过 272K 上下文的基础档目录价 × 2026-12-18 参考汇率 6.7038",
+    note: "超过 272K 上下文时官方价格翻倍；日粒度数据无法拆分单次上下文长度，当前按基础档估算。",
+  }),
 });
 
 export interface PriceSource {
@@ -96,6 +123,11 @@ export interface PriceSource {
 export const PRICE_SOURCES: readonly PriceSource[] = Object.freeze([
   Object.freeze({ name: "DeepSeek 模型 & 价格", url: DEEPSEEK_PRICING_URL }),
   Object.freeze({ name: "智谱 API 定价", url: ZHIPU_PRICING_URL }),
+  Object.freeze({ name: "Command Code 模型定价", url: COMMAND_CODE_PRICING_URL }),
+  Object.freeze({
+    name: "Frankfurter USD/CNY 参考汇率",
+    url: USD_CNY_REFERENCE_URL,
+  }),
 ]);
 
 export function getModelPrice(modelId: string): ModelPrice | undefined {

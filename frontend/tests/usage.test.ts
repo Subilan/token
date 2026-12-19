@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { getModelPrice } from "../src/data/pricing";
 import {
   addDays,
   buildDailyUsage,
@@ -55,6 +56,45 @@ describe("usage calculations", () => {
 
     const glmCost = estimateRowCost(rows[1]);
     expect(glmCost).toBeCloseTo(3.96, 8);
+  });
+
+  it("prices Command Code GPT rows using the documented USD-to-CNY conversion", () => {
+    const sol = {
+      ...rows[0],
+      platform: "commandcode",
+      provider: "commandcode/vercel-ai-gateway",
+      modelId: "openai/gpt-5.6-sol",
+      inputTokens: 45_995,
+      outputTokens: 22,
+      cachedTokens: 0,
+    };
+    const luna = {
+      ...rows[0],
+      platform: "commandcode",
+      provider: "commandcode/openai",
+      modelId: "openai/gpt-6-luna",
+      inputTokens: 24_022,
+      outputTokens: 76,
+      cachedTokens: 0,
+    };
+
+    const solPrice = getModelPrice("openai/gpt-5.6-sol");
+    const lunaPrice = getModelPrice("openai/gpt-6-luna");
+    expect(solPrice?.inputPerMillion).toBeCloseTo(33.519, 12);
+    expect(solPrice?.cachedInputPerMillion).toBeCloseTo(3.3519, 12);
+    expect(solPrice?.outputPerMillion).toBeCloseTo(201.114, 12);
+    expect(lunaPrice?.inputPerMillion).toBeCloseTo(0.67038, 12);
+    expect(lunaPrice?.cachedInputPerMillion).toBeCloseTo(0.067038, 12);
+    expect(lunaPrice?.outputPerMillion).toBeCloseTo(3.3519, 12);
+    expect(estimateRowCost(sol)).toBeCloseTo(
+      ((45_995 * 5 + 22 * 30) * 6.7038) / 1_000_000,
+      12,
+    );
+    expect(estimateRowCost(luna)).toBeCloseTo(
+      ((24_022 * 0.1 + 76 * 0.5) * 6.7038) / 1_000_000,
+      12,
+    );
+    expect(summarizeRows([...rows, sol, luna]).unpricedRowCount).toBe(0);
   });
 
   it("returns null for unknown models so unpriced usage stays visible", () => {
