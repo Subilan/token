@@ -88,16 +88,40 @@ class AdapterTests(unittest.TestCase):
             records,
             [
                 UsageRecord(
-                    "deepseek", "2026-04-01", 30, 5, 10, "deepseek/model-a"
+                    "deepseek",
+                    "2026-04-01",
+                    30,
+                    5,
+                    10,
+                    "deepseek/model-a",
+                    "deepseek",
                 ),
                 UsageRecord(
-                    "deepseek", "2026-04-01", 7, 2, 3, "deepseek/model-b"
+                    "deepseek",
+                    "2026-04-01",
+                    7,
+                    2,
+                    3,
+                    "deepseek/model-b",
+                    "deepseek",
                 ),
                 UsageRecord(
-                    "deepseek", "2026-04-02", 0, 0, 0, "deepseek/model-a"
+                    "deepseek",
+                    "2026-04-02",
+                    0,
+                    0,
+                    0,
+                    "deepseek/model-a",
+                    "deepseek",
                 ),
                 UsageRecord(
-                    "deepseek", "2026-04-02", 0, 0, 0, "deepseek/model-b"
+                    "deepseek",
+                    "2026-04-02",
+                    0,
+                    0,
+                    0,
+                    "deepseek/model-b",
+                    "deepseek",
                 ),
             ],
         )
@@ -144,7 +168,11 @@ class AdapterTests(unittest.TestCase):
 
         self.assertEqual(
             records,
-            [UsageRecord("opencode", "2026-10-18", 182, 23, 57)],
+            [
+                UsageRecord(
+                    "opencode", "2026-10-18", 182, 23, 57, None, "provider-a"
+                )
+            ],
         )
 
     def test_opencode_infers_vendor_and_splits_models(self) -> None:
@@ -172,9 +200,55 @@ class AdapterTests(unittest.TestCase):
                     20,
                     50,
                     "deepseek/deepseek-v4.1-flash",
+                    "opencode-go",
                 ),
                 UsageRecord(
-                    "opencode", "2026-10-18", 17, 3, 7, "zhipu/glm-5.3"
+                    "opencode",
+                    "2026-10-18",
+                    17,
+                    3,
+                    7,
+                    "zhipu/glm-5.3",
+                    "opencode-go",
+                ),
+            ],
+        )
+
+    def test_opencode_keeps_same_model_separate_per_provider(self) -> None:
+        path = self.root / "opencode-providers.csv"
+        path.write_text(
+            "day,user_type,user_id,user_name,provider,model,requests,input_tokens,"
+            "output_tokens,cache_read_tokens,cache_write_5m_tokens,"
+            "cache_write_1h_tokens,cost_micro_cents,cost_usd\n"
+            "2026-10-18,member,u@example.com,ignored,opencode-go,"
+            "deepseek-v4.1-flash,2,100,20,50,10,5,1,0.1\n"
+            "2026-10-18,member,u@example.com,ignored,openrouter,"
+            "deepseek-v4.1-flash,1,40,4,10,0,0,1,0.1\n",
+            encoding="utf-8-sig",
+        )
+
+        records = self.registry.resolve("opencode").parse(path)
+
+        self.assertEqual(
+            records,
+            [
+                UsageRecord(
+                    "opencode",
+                    "2026-10-18",
+                    165,
+                    20,
+                    50,
+                    "deepseek/deepseek-v4.1-flash",
+                    "opencode-go",
+                ),
+                UsageRecord(
+                    "opencode",
+                    "2026-10-18",
+                    50,
+                    4,
+                    10,
+                    "deepseek/deepseek-v4.1-flash",
+                    "openrouter",
                 ),
             ],
         )
@@ -192,7 +266,17 @@ class AdapterTests(unittest.TestCase):
 
         self.assertEqual(
             records,
-            [UsageRecord("qianfan", "2026-11-26", 150, 15, 60)],
+            [
+                UsageRecord(
+                    "qianfan",
+                    "2026-11-26",
+                    150,
+                    15,
+                    60,
+                    None,
+                    "baidu-qianfan",
+                )
+            ],
         )
 
     def test_qianfan_preserves_models_on_the_same_day(self) -> None:
@@ -216,8 +300,17 @@ class AdapterTests(unittest.TestCase):
                     10,
                     60,
                     "deepseek/deepseek-v4.1-flash-1017",
+                    "baidu-qianfan",
                 ),
-                UsageRecord("qianfan", "2026-11-26", 50, 5, 0, "zhipu/glm-5.3"),
+                UsageRecord(
+                    "qianfan",
+                    "2026-11-26",
+                    50,
+                    5,
+                    0,
+                    "zhipu/glm-5.3",
+                    "baidu-qianfan",
+                ),
             ],
         )
 
@@ -261,8 +354,12 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(
             records,
             [
-                UsageRecord("qianwenai", "2026-11-12", 100, 10, 80),
-                UsageRecord("qianwenai", "2026-11-13", 0, 0, 0),
+                UsageRecord(
+                    "qianwenai", "2026-11-12", 100, 10, 80, None, "qianwen"
+                ),
+                UsageRecord(
+                    "qianwenai", "2026-11-13", 0, 0, 0, None, "qianwen"
+                ),
             ],
         )
 
@@ -332,10 +429,10 @@ class AdapterTests(unittest.TestCase):
                     10,
                     80,
                     "deepseek/deepseek-v4.1-flash-1017",
+                    "qianwen",
                 )
             ],
         )
-
 
 if __name__ == "__main__":
     unittest.main()

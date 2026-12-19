@@ -12,11 +12,12 @@
 
 ## 统一数据格式
 
-每条统一记录包含以下字段，其余用户、Provider、请求次数、费用、积分、工具调用等都丢弃：
+每条统一记录包含以下字段，其余用户、请求次数、费用、积分、工具调用等都丢弃：
 
 ```json
 {
   "platform": "deepseek",
+  "provider": "deepseek",
   "date": "2026-04-27",
   "model_id": "deepseek/deepseek-v4-pro",
   "input_tokens": 12345,
@@ -26,6 +27,7 @@
 ```
 
 - `platform`：来源平台。
+- `provider`：实际提供服务的渠道或平台标识，例如 `qianwen`、`baidu-qianfan`、`deepseek`。
 - `date`：UTC+8 时区下的自然日，格式为 `YYYY-MM-DD`。
 - `model_id`：模型 ID，格式为 `厂商/模型名`，例如 `deepseek/deepseek-v4.1-flash`。无法确定模型且未指定 fallback 时为 `unknown`。
 - `input_tokens`：包含缓存命中和缓存写入的总输入 Token。
@@ -34,12 +36,12 @@
 
 各平台到统一字段的映射：
 
-| 平台 | 输入 Token | 输出 Token | 缓存 Token | 说明 |
-|---|---|---|---|---|
-| DeepSeek `deepseek` | `PROMPT_CACHE_HIT_TOKEN + PROMPT_CACHE_MISS_TOKEN` | `RESPONSE_TOKEN` | `PROMPT_CACHE_HIT_TOKEN` | 从 `series[].model` 识别模型，按日期和模型汇总；纯 `cost` 导出返回 0 条 |
-| OpenCode `opencode` | `input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens` | `output_tokens` | `cache_read_tokens` | 从 `model` 识别模型，按日期和模型汇总；原始 `input_tokens` 为非缓存输入 |
-| 千帆 `qianfan` | `输入 Token` | `输出 Token` | `缓存命中 Token` | 从 `模型/工具` 识别模型，按自然日和模型汇总 |
-| 千问 `qianwenai` | `usage_type=input_tokens` | `usage_type=output_tokens` | `usage_type=cached_tokens` | 原始明细不含模型；通过显式 `--models qianwenai <models.json>` 读取模型清单，清单仅对应唯一模型时采用，否则使用 fallback 或 `unknown` |
+| 平台 | Provider | 输入 Token | 输出 Token | 缓存 Token | 说明 |
+|---|---|---|---|---|---|
+| DeepSeek `deepseek` | `deepseek` | `PROMPT_CACHE_HIT_TOKEN + PROMPT_CACHE_MISS_TOKEN` | `RESPONSE_TOKEN` | `PROMPT_CACHE_HIT_TOKEN` | 从 `series[].model` 识别模型，按日期和模型汇总；纯 `cost` 导出返回 0 条 |
+| OpenCode `opencode` | 原始导出的 `provider` 列（缺省 `opencode`） | `input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens` | `output_tokens` | `cache_read_tokens` | 从 `model` 识别模型，按日期、Provider 和模型汇总；原始 `input_tokens` 为非缓存输入 |
+| 千帆 `qianfan` | `baidu-qianfan` | `输入 Token` | `输出 Token` | `缓存命中 Token` | 从 `模型/工具` 识别模型，按自然日和模型汇总 |
+| 千问 `qianwenai` | `qianwen` | `usage_type=input_tokens` | `usage_type=output_tokens` | `usage_type=cached_tokens` | 原始明细不含模型；通过显式 `--models qianwenai <models.json>` 读取模型清单，清单仅对应唯一模型时采用，否则使用 fallback 或 `unknown` |
 
 模型厂商根据模型名前缀推断，例如 `deepseek-*` → `deepseek/`、`glm-*` → `zhipu/`、`qwen-*` → `qwen/`。Router、平台或中转站名称不会被当作模型厂商。无法可靠缩写成 `厂商/模型名` 的条目不会猜测。
 
@@ -103,8 +105,8 @@ report = ingest_sources(
 
 ## 增量更新与去重
 
-- 存储以 `(platform, date, model_id)` 为主键：同一平台、同一天可以为多个模型分别保留记录。
-- 每个输入文件按日期和模型先做适配器内汇总，再作为一次快照/局部更新写入：新键插入，重叠键更新，同一日期下已消失的模型行会移除，文件未覆盖的旧日期保持不变。
+- 存储以 `(platform, date, provider, model_id)` 为主键：同一平台、同一天可以为多个 Provider 或模型分别保留记录。
+- 每个输入文件按日期、Provider 和模型先做适配器内汇总，再作为一次快照/局部更新写入：新键插入，重叠键更新，同一日期下已消失的 Provider/模型行会移除，文件未覆盖的旧日期保持不变。
 - 相同平台、相同适配器版本、相同文件内容（SHA-256）再次导入时会直接跳过。
 - 输入文件、显式模型元数据和 fallback 共同参与去重摘要；其中任一项变化都会触发重新导入。
 - 相同日期来自不同平台时会分别保留，不会互相覆盖。

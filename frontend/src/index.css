@@ -24,6 +24,16 @@
   --chart-uncached-input: #2563eb;
   --chart-output: #1e3a8a;
   --chart-cost: #ffbb00;
+  --chart-model-1: #2563eb;
+  --chart-model-2: #0891b2;
+  --chart-model-3: #14b8a6;
+  --chart-model-4: #f59e0b;
+  --chart-model-5: #8b5cf6;
+  --chart-model-6: #ec4899;
+  --chart-model-7: #64748b;
+  --chart-model-8: #84cc16;
+  --chart-model-9: #f97316;
+  --chart-model-10: #6366f1;
   --radius: 0.625rem;
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);

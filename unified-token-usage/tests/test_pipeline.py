@@ -83,11 +83,14 @@ class PipelineTests(unittest.TestCase):
 
         records = self.store.records()
         self.assertEqual(
-            [(record.platform, record.date) for record in records],
             [
-                ("opencode", "2026-10-18"),
-                ("opencode", "2026-10-19"),
-                ("qianfan", "2026-10-18"),
+                (record.platform, record.provider, record.date)
+                for record in records
+            ],
+            [
+                ("opencode", "p", "2026-10-18"),
+                ("opencode", "p", "2026-10-19"),
+                ("qianfan", "baidu-qianfan", "2026-10-18"),
             ],
         )
         self.assertEqual(records[0].input_tokens, 270)
@@ -139,6 +142,7 @@ class PipelineTests(unittest.TestCase):
             line,
             {
                 "platform": "qianfan",
+                "provider": "baidu-qianfan",
                 "date": "2026-11-26",
                 "model_id": "unknown",
                 "input_tokens": 10,
@@ -152,6 +156,7 @@ class PipelineTests(unittest.TestCase):
                 reader.fieldnames,
                 [
                     "platform",
+                    "provider",
                     "date",
                     "model_id",
                     "input_tokens",
@@ -366,9 +371,91 @@ class PipelineTests(unittest.TestCase):
             [(record.date, record.model_id) for record in migrated.records()],
             [("2026-11-26", "unknown")],
         )
+        self.assertEqual(migrated.records()[0].provider, "baidu-qianfan")
         with sqlite3.connect(old_store_path) as check:
-            self.assertEqual(check.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(check.execute("PRAGMA user_version").fetchone()[0], 3)
         check.close()
+
+    def test_schema_v2_is_migrated_with_provider_backfill(self) -> None:
+        old_store_path = self.root / "v2.sqlite3"
+        connection = sqlite3.connect(old_store_path)
+        connection.executescript(
+            """
+            CREATE TABLE usage_records (
+                platform TEXT NOT NULL,
+                date TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                input_tokens INTEGER NOT NULL,
+                output_tokens INTEGER NOT NULL,
+                cached_tokens INTEGER NOT NULL,
+                adapter_version TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (platform, date, model_id)
+            ) WITHOUT ROWID;
+            INSERT INTO usage_records VALUES (
+                'qianwenai', '2026-11-26', 'deepseek/deepseek-v4.1-flash-1017',
+                10, 2, 4, 'old', 'old'
+            );
+            CREATE TABLE ingestion_log (
+                platform TEXT NOT NULL,
+                adapter_version TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL,
+                source_path TEXT NOT NULL,
+                ingested_at TEXT NOT NULL,
+                record_count INTEGER NOT NULL,
+                PRIMARY KEY (platform, adapter_version, content_sha256)
+            ) WITHOUT ROWID;
+            PRAGMA user_version = 2;
+            """
+        )
+        connection.close()
+
+        migrated = UsageStore(old_store_path)
+
+        self.assertEqual(
+            [
+                (record.platform, record.provider, record.model_id)
+                for record in migrated.records()
+            ],
+            [
+                (
+                    "qianwenai",
+                    "qianwen",
+                    "deepseek/deepseek-v4.1-flash-1017",
+                )
+            ],
+        )
+
+    def test_same_model_from_different_providers_is_stored_separately(self) -> None:
+        path = self._write_opencode(
+            "providers.csv",
+            [
+                "2026-10-18,m,,,opencode-go,deepseek-v4.1-flash,1,100,20,50,0,0,1,0\n",
+                "2026-10-18,m,,,openrouter,deepseek-v4.1-flash,1,10,2,5,0,0,1,0\n",
+            ],
+        )
+
+        ingest_sources([InputSource(path, "opencode")], store=self.store)
+
+        records = self.store.records()
+        self.assertEqual(
+            [
+                (record.provider, record.model_id, record.input_tokens)
+                for record in records
+            ],
+            [
+                (
+                    "opencode-go",
+                    "deepseek/deepseek-v4.1-flash",
+                    150,
+                ),
+                (
+                    "openrouter",
+                    "deepseek/deepseek-v4.1-flash",
+                    15,
+                ),
+            ],
+        )
 
     def test_cli_accepts_explicit_models_and_fallback(self) -> None:
         path = self._write_qianfan(

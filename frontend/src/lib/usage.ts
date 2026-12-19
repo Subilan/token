@@ -2,6 +2,7 @@ import { getModelPrice } from "../data/pricing";
 
 export interface UsageRow {
   platform: string;
+  provider: string;
   date: string;
   modelId: string;
   inputTokens: number;
@@ -29,6 +30,24 @@ export interface UsageSummary {
   rowCount: number;
   modelCount: number;
   platformCount: number;
+}
+
+export interface TokenProportion {
+  key: TokenMetric;
+  value: number;
+  ratio: number;
+}
+
+export interface ModelTokenProportion {
+  modelId: string;
+  totalTokens: number;
+  ratio: number;
+}
+
+export interface ProviderTokenProportion {
+  provider: string;
+  totalTokens: number;
+  ratio: number;
 }
 
 export interface DailyUsage {
@@ -145,6 +164,87 @@ export function summarizeRows(rows: readonly UsageRow[]): UsageSummary {
   };
 }
 
+export function buildTokenProportions(
+  summary: Pick<
+    UsageSummary,
+    "totalCachedInput" | "totalUncachedInput" | "totalOutput"
+  >,
+): TokenProportion[] {
+  const entries: [TokenMetric, number][] = [
+    ["cachedInput", summary.totalCachedInput],
+    ["uncachedInput", summary.totalUncachedInput],
+    ["output", summary.totalOutput],
+  ];
+  const total = entries.reduce((sum, [, value]) => sum + value, 0);
+  return entries.map(([key, value]) => ({
+    key,
+    value,
+    ratio: total > 0 ? value / total : 0,
+  }));
+}
+
+export function buildModelTokenProportions(
+  rows: readonly UsageRow[],
+): ModelTokenProportion[] {
+  const totalsByModel = new Map<string, number>();
+
+  for (const row of rows) {
+    const { cachedInput, uncachedInput } = splitInputTokens(row);
+    const totalTokens = cachedInput + uncachedInput + row.outputTokens;
+    totalsByModel.set(
+      row.modelId,
+      (totalsByModel.get(row.modelId) ?? 0) + totalTokens,
+    );
+  }
+
+  const total = [...totalsByModel.values()].reduce(
+    (sum, totalTokens) => sum + totalTokens,
+    0,
+  );
+  return [...totalsByModel.entries()]
+    .map(([modelId, totalTokens]) => ({
+      modelId,
+      totalTokens,
+      ratio: total > 0 ? totalTokens / total : 0,
+    }))
+    .sort(
+      (left, right) =>
+        right.totalTokens - left.totalTokens ||
+        left.modelId.localeCompare(right.modelId),
+    );
+}
+
+export function buildProviderTokenProportions(
+  rows: readonly UsageRow[],
+): ProviderTokenProportion[] {
+  const totalsByProvider = new Map<string, number>();
+
+  for (const row of rows) {
+    const { cachedInput, uncachedInput } = splitInputTokens(row);
+    const totalTokens = cachedInput + uncachedInput + row.outputTokens;
+    totalsByProvider.set(
+      row.provider,
+      (totalsByProvider.get(row.provider) ?? 0) + totalTokens,
+    );
+  }
+
+  const total = [...totalsByProvider.values()].reduce(
+    (sum, totalTokens) => sum + totalTokens,
+    0,
+  );
+  return [...totalsByProvider.entries()]
+    .map(([provider, totalTokens]) => ({
+      provider,
+      totalTokens,
+      ratio: total > 0 ? totalTokens / total : 0,
+    }))
+    .sort(
+      (left, right) =>
+        right.totalTokens - left.totalTokens ||
+        left.provider.localeCompare(right.provider),
+    );
+}
+
 export function addDays(isoDate: string, amount: number): string {
   const [year, month, day] = isoDate.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + amount));
@@ -231,3 +331,60 @@ export const TOKEN_METRIC_LABELS: Readonly<Record<TokenMetric, string>> =
     uncachedInput: "未命中缓存的输入",
     output: "输出",
   });
+
+export type ProviderBillingType = "postpaid" | "plan";
+
+export interface ProviderMetadata {
+  label: string;
+  billingType: ProviderBillingType;
+}
+
+export const PROVIDER_METADATA: Readonly<Record<string, ProviderMetadata>> =
+  Object.freeze({
+    "opencode-go": Object.freeze({
+      label: "OpenCode Go",
+      billingType: "plan",
+    }),
+    deepseek: Object.freeze({
+      label: "DeepSeek",
+      billingType: "postpaid",
+    }),
+    qianwen: Object.freeze({
+      label: "千问AI平台",
+      billingType: "plan",
+    }),
+    "baidu-qianfan": Object.freeze({
+      label: "百度千帆",
+      billingType: "plan",
+    }),
+  });
+
+export const PROVIDER_BILLING_LABELS: Readonly<
+  Record<ProviderBillingType, string>
+> = Object.freeze({
+  postpaid: "按量计费",
+  plan: "Plan",
+});
+
+export const PROVIDER_LABELS: Readonly<Record<string, string>> = Object.freeze(
+  Object.fromEntries(
+    Object.entries(PROVIDER_METADATA).map(([provider, metadata]) => [
+      provider,
+      metadata.label,
+    ]),
+  ),
+);
+
+export function getProviderMetadata(provider: string): ProviderMetadata | null {
+  return PROVIDER_METADATA[provider] ?? null;
+}
+
+export function getProviderLabel(provider: string): string {
+  return getProviderMetadata(provider)?.label ?? provider;
+}
+
+export function getProviderBillingType(
+  provider: string,
+): ProviderBillingType | null {
+  return getProviderMetadata(provider)?.billingType ?? null;
+}

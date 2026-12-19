@@ -3,9 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   buildDailyUsage,
+  buildModelTokenProportions,
+  buildProviderTokenProportions,
+  buildTokenProportions,
   estimateRowCost,
   filterRowsByRange,
   getAvailableRange,
+  getProviderBillingType,
+  getProviderLabel,
+  PROVIDER_BILLING_LABELS,
   isValidRange,
   summarizeRows,
   type UsageRow,
@@ -14,6 +20,7 @@ import {
 const rows: UsageRow[] = [
   {
     platform: "qianfan",
+    provider: "baidu-qianfan",
     date: "2026-11-26",
     modelId: "deepseek/deepseek-v4.1-flash-1017",
     inputTokens: 1_000_000,
@@ -22,6 +29,7 @@ const rows: UsageRow[] = [
   },
   {
     platform: "qianfan",
+    provider: "baidu-qianfan",
     date: "2026-11-26",
     modelId: "zhipu/glm-5.3",
     inputTokens: 500_000,
@@ -30,6 +38,7 @@ const rows: UsageRow[] = [
   },
   {
     platform: "opencode",
+    provider: "opencode-go",
     date: "2026-11-28",
     modelId: "deepseek/deepseek-v4.1-flash",
     inputTokens: 2_000_000,
@@ -69,6 +78,85 @@ describe("usage calculations", () => {
     expect(summary.platformCount).toBe(2);
   });
 
+  it("builds proportions for the three token categories", () => {
+    const proportions = buildTokenProportions(summarizeRows(rows));
+
+    expect(proportions.map(({ key, value }) => ({ key, value }))).toEqual([
+      { key: "cachedInput", value: 2_350_000 },
+      { key: "uncachedInput", value: 1_150_000 },
+      { key: "output", value: 320_000 },
+    ]);
+    expect(
+      proportions.reduce((sum, proportion) => sum + proportion.ratio, 0),
+    ).toBeCloseTo(1, 10);
+    expect(proportions[0].ratio).toBeCloseTo(2_350_000 / 3_820_000, 10);
+  });
+
+  it("aggregates total tokens by model and sorts them from largest to smallest", () => {
+    const proportions = buildModelTokenProportions([
+      ...rows,
+      {
+        ...rows[0],
+        date: "2026-11-29",
+      },
+      {
+        ...rows[0],
+        platform: "qianwenai",
+        provider: "qianwen",
+      },
+    ]);
+
+    expect(
+      proportions.map(({ modelId, totalTokens }) => ({
+        modelId,
+        totalTokens,
+      })),
+    ).toEqual([
+      {
+        modelId: "deepseek/deepseek-v4.1-flash-1017",
+        totalTokens: 3_300_000,
+      },
+      {
+        modelId: "deepseek/deepseek-v4.1-flash",
+        totalTokens: 2_200_000,
+      },
+      {
+        modelId: "zhipu/glm-5.3",
+        totalTokens: 520_000,
+      },
+    ]);
+    expect(proportions[0].ratio).toBeCloseTo(3_300_000 / 6_020_000, 10);
+    expect(buildModelTokenProportions([])).toEqual([]);
+  });
+
+  it("aggregates total tokens by provider and sorts them from largest to smallest", () => {
+    const proportions = buildProviderTokenProportions([
+      ...rows,
+      {
+        ...rows[0],
+        date: "2026-11-29",
+      },
+      {
+        ...rows[0],
+        platform: "qianwenai",
+        provider: "qianwen",
+      },
+    ]);
+
+    expect(
+      proportions.map(({ provider, totalTokens }) => ({
+        provider,
+        totalTokens,
+      })),
+    ).toEqual([
+      { provider: "baidu-qianfan", totalTokens: 2_720_000 },
+      { provider: "opencode-go", totalTokens: 2_200_000 },
+      { provider: "qianwen", totalTokens: 1_100_000 },
+    ]);
+    expect(proportions[0].ratio).toBeCloseTo(2_720_000 / 6_020_000, 10);
+    expect(buildProviderTokenProportions([])).toEqual([]);
+  });
+
   it("reports an unpriced model count instead of silently hiding missing prices", () => {
     const summary = summarizeRows([
       ...rows,
@@ -77,6 +165,26 @@ describe("usage calculations", () => {
 
     expect(summary.unpricedRowCount).toBe(1);
     expect(summary.unpricedModels).toEqual(["deepseek/unpriced-model"]);
+  });
+
+  it("translates known provider identifiers and preserves unknown ones", () => {
+    expect(getProviderLabel("opencode-go")).toBe("OpenCode Go");
+    expect(getProviderLabel("deepseek")).toBe("DeepSeek");
+    expect(getProviderLabel("qianwen")).toBe("千问AI平台");
+    expect(getProviderLabel("baidu-qianfan")).toBe("百度千帆");
+    expect(getProviderLabel("openrouter")).toBe("openrouter");
+  });
+
+  it("assigns billing types and display labels to known providers", () => {
+    expect(getProviderBillingType("opencode-go")).toBe("plan");
+    expect(getProviderBillingType("deepseek")).toBe("postpaid");
+    expect(getProviderBillingType("qianwen")).toBe("plan");
+    expect(getProviderBillingType("baidu-qianfan")).toBe("plan");
+    expect(getProviderBillingType("openrouter")).toBeNull();
+    expect(PROVIDER_BILLING_LABELS).toEqual({
+      postpaid: "按量计费",
+      plan: "Plan",
+    });
   });
 
   it("filters and expands a date range into continuous daily points", () => {

@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Sequence
 
-from .contracts import InputSource, UsageRecord
+from .contracts import FileAdapter, InputSource, UsageRecord
 from .errors import DataValidationError, InputFileError
 from .models import effective_model_id, normalize_fallback_model
 from .registry import AdapterRegistry
@@ -130,15 +130,11 @@ def ingest_sources(
         parsed = tuple(
             adapter.parse_with_metadata(path, metadata_paths=source.metadata_paths)
         )
-        _validate_adapter_records(adapter.platform, path, parsed)
-        resolved_records = tuple(
-            record
-            if record.model_id is not None
-            else replace(
-                record,
-                model_id=effective_model_id(record.model_id, normalized_fallback),
-            )
-            for record in parsed
+        resolved_records = _resolve_adapter_records(
+            adapter=adapter,
+            path=path,
+            records=parsed,
+            fallback_model=normalized_fallback,
         )
         prepared.append(
             PreparedSource(
@@ -159,25 +155,48 @@ def ingest_sources(
     return IngestReport(sources=tuple(report for report in reports if report is not None))
 
 
-def _validate_adapter_records(
-    platform: str, path: Path, records: Sequence[UsageRecord]
-) -> None:
-    keys: set[tuple[str, str | None]] = set()
+def _resolve_adapter_records(
+    *,
+    adapter: FileAdapter,
+    path: Path,
+    records: Sequence[UsageRecord],
+    fallback_model: str | None,
+) -> tuple[UsageRecord, ...]:
+    resolved: list[UsageRecord] = []
     for record in records:
         if not isinstance(record, UsageRecord):
             raise DataValidationError(
                 f"{path}: adapter returned {type(record).__name__}, expected UsageRecord"
             )
+        updates: dict[str, str] = {}
+        if record.model_id is None:
+            updates["model_id"] = effective_model_id(
+                record.model_id, fallback_model
+            )
+        if record.provider is None:
+            updates["provider"] = adapter.provider or adapter.platform
+        resolved.append(replace(record, **updates) if updates else record)
+    _validate_adapter_records(adapter.platform, path, resolved)
+    return tuple(resolved)
+
+
+def _validate_adapter_records(
+    platform: str, path: Path, records: Sequence[UsageRecord]
+) -> None:
+    keys: set[tuple[str, str | None, str | None]] = set()
+    for record in records:
         if record.platform != platform:
             raise DataValidationError(
                 f"{path}: adapter {platform!r} returned platform {record.platform!r}"
             )
-        key = (record.date, record.model_id)
+        key = (record.date, record.provider, record.model_id)
         if key in keys:
+            provider_description = record.provider or "<unresolved>"
             model_description = record.model_id or "<unresolved>"
             raise DataValidationError(
-                f"{path}: adapter {platform!r} returned duplicate date/model "
-                f"{record.date}/{model_description}"
+                f"{path}: adapter {platform!r} returned duplicate "
+                f"date/provider/model "
+                f"{record.date}/{provider_description}/{model_description}"
             )
         keys.add(key)
 

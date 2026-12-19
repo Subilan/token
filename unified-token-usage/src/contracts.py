@@ -10,10 +10,28 @@ from typing import ClassVar, Sequence
 
 ADAPTER_API_VERSION = 1
 PLATFORM_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
+PROVIDER_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9._-]*$")
 MODEL_ID_PATTERN = re.compile(
     r"^[a-z0-9][a-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:@+\-/]*$"
 )
 UNKNOWN_MODEL_ID = "unknown"
+UNKNOWN_PROVIDER = "unknown"
+
+
+def validate_provider(provider: str) -> str:
+    """Validate a canonical provider identifier such as ``baidu-qianfan``."""
+
+    if not isinstance(provider, str):
+        raise ValueError("provider must be a string")
+    candidate = provider.strip()
+    if candidate == UNKNOWN_PROVIDER:
+        return candidate
+    if not PROVIDER_NAME_PATTERN.fullmatch(candidate):
+        raise ValueError(
+            "provider must start with a lowercase letter and contain only "
+            f"lowercase letters, digits, '.', '_' or '-', got {provider!r}"
+        )
+    return candidate
 
 
 def validate_model_id(model_id: str) -> str:
@@ -44,6 +62,9 @@ class UsageRecord:
     writes. ``cached_tokens`` is therefore a subset of ``input_tokens``.
     ``model_id`` is ``vendor/model``, or ``None`` while an older adapter is
     awaiting the pipeline's fallback resolution.
+    ``provider`` identifies the serving channel (for example ``qianwen`` or
+    ``baidu-qianfan``), or ``None`` while an older adapter is awaiting the
+    pipeline's adapter-level provider resolution.
     """
 
     platform: str
@@ -52,6 +73,7 @@ class UsageRecord:
     output_tokens: int
     cached_tokens: int
     model_id: str | None = None
+    provider: str | None = None
 
     def __post_init__(self) -> None:
         if not self.platform or not PLATFORM_NAME_PATTERN.fullmatch(self.platform):
@@ -77,12 +99,15 @@ class UsageRecord:
             )
         if self.model_id is not None:
             validate_model_id(self.model_id)
+        if self.provider is not None:
+            validate_provider(self.provider)
 
     def as_dict(self) -> dict[str, object]:
         """Return only the canonical output fields."""
 
         return {
             "platform": self.platform,
+            "provider": self.provider or UNKNOWN_PROVIDER,
             "date": self.date,
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
@@ -123,6 +148,7 @@ class FileAdapter(ABC):
     api_version: ClassVar[int] = ADAPTER_API_VERSION
     platform: ClassVar[str]
     version: ClassVar[str]
+    provider: ClassVar[str | None] = None
 
     @abstractmethod
     def parse(self, path: Path) -> Sequence[UsageRecord]:

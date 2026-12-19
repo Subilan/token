@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CircleAlertIcon } from "lucide-react";
 
 import { MetricSection } from "@/components/MetricSection";
+import { OverallUsageCharts } from "@/components/OverallUsageCharts";
 import { UsageChartPanel } from "@/components/UsageChart";
 import {
   Alert,
@@ -30,13 +31,13 @@ import {
 } from "@/lib/usage";
 
 const EMPTY_RANGE: DateRange = { start: "", end: "" };
-const RANGE_TABS = ["90天", "30天", "7天"] as const;
+const RANGE_TABS = ["全部", "90天", "30天", "7天"] as const;
 
 type RangeTab = (typeof RANGE_TABS)[number];
 
 interface RangePreset {
   label: RangeTab;
-  range: DateRange;
+  range: DateRange | null;
 }
 
 function buildRangePresets(availableRange: DateRange | null): RangePreset[] {
@@ -47,6 +48,10 @@ function buildRangePresets(availableRange: DateRange | null): RangePreset[] {
   const clampStart = (candidate: string) =>
     candidate < availableRange.start ? availableRange.start : candidate;
   return [
+    {
+      label: "全部",
+      range: null,
+    },
     {
       label: "90天",
       range: { start: clampStart(addDays(latest, -89)), end: latest },
@@ -67,7 +72,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
-  const [range, setRange] = useState<DateRange>(EMPTY_RANGE);
+  const [selectedRangeTab, setSelectedRangeTab] =
+    useState<RangeTab>("90天");
   const [dimension, setDimension] = useState<ChartDimension>("token");
   const [selectedMetrics, setSelectedMetrics] = useState<TokenMetric[]>([
     ...ALL_TOKEN_METRICS,
@@ -80,15 +86,6 @@ export default function App() {
     loadUsageRows(controller.signal)
       .then((loadedRows) => {
         setRows(loadedRows);
-        const available = getAvailableRange(loadedRows);
-        const defaultRange = available
-          ? buildRangePresets(available)[0].range
-          : EMPTY_RANGE;
-        setRange((current) =>
-          current.start && current.end
-            ? current
-            : defaultRange,
-        );
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
@@ -111,21 +108,28 @@ export default function App() {
     () => buildRangePresets(availableRange),
     [availableRange],
   );
-  const activeRangeTab =
-    rangePresets.find(
-      (preset) =>
-        preset.range.start === range.start && preset.range.end === range.end,
-    )?.label ?? "";
+  const selectedPreset =
+    rangePresets.find((preset) => preset.label === selectedRangeTab) ?? null;
+  const range = selectedPreset?.range ?? EMPTY_RANGE;
+  const isAllRange = selectedPreset !== null && selectedPreset.range === null;
   const invalidRange =
     range.start !== "" && range.end !== "" && !isValidRange(range);
   const filteredRows = useMemo(
-    () => (invalidRange ? [] : filterRowsByRange(rows, range)),
-    [rows, range, invalidRange],
+    () =>
+      isAllRange
+        ? rows
+        : invalidRange
+          ? []
+          : filterRowsByRange(rows, range),
+    [rows, range, invalidRange, isAllRange],
   );
   const summary = useMemo(() => summarizeRows(filteredRows), [filteredRows]);
   const dailyUsage = useMemo(
-    () => (invalidRange ? [] : buildDailyUsage(filteredRows, range)),
-    [filteredRows, range, invalidRange],
+    () =>
+      isAllRange || invalidRange
+        ? []
+        : buildDailyUsage(filteredRows, range),
+    [filteredRows, range, invalidRange, isAllRange],
   );
 
   return (
@@ -133,17 +137,17 @@ export default function App() {
       <div className="mx-auto w-full max-w-[1280px] px-4 py-5 sm:px-6 sm:py-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="min-h-7 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-            {formatRangeLabel(range)}
+            {isAllRange ? "整体使用情况" : formatRangeLabel(range)}
           </h1>
           <Tabs
-            value={activeRangeTab}
+            value={availableRange ? selectedRangeTab : ""}
             onValueChange={(value) => {
               const preset = rangePresets.find((item) => item.label === value);
               if (preset) {
-                setRange(preset.range);
+                setSelectedRangeTab(preset.label);
               }
             }}
-            aria-label="日期范围"
+            aria-label="时间范围"
           >
             <TabsList>
               {RANGE_TABS.map((label) => (
@@ -183,7 +187,11 @@ export default function App() {
                 invalidRange={invalidRange}
               />
               {loading ? (
-                <Card aria-label="正在加载用量趋势">
+                <Card
+                  aria-label={
+                    isAllRange ? "正在加载整体用量分布" : "正在加载用量趋势"
+                  }
+                >
                   <CardHeader className="flex flex-wrap items-center justify-between gap-3">
                     <Skeleton className="h-8 w-28" />
                     <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -196,6 +204,11 @@ export default function App() {
                     <Skeleton className="h-80 w-full" />
                   </CardContent>
                 </Card>
+              ) : isAllRange ? (
+                <OverallUsageCharts
+                  rows={filteredRows}
+                  summary={summary}
+                />
               ) : (
                 <UsageChartPanel
                   points={dailyUsage}

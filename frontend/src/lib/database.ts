@@ -45,9 +45,13 @@ function readRows(database: Database): UsageRow[] {
   const modelColumn = columns.includes("model_id")
     ? "model_id"
     : "'unknown' AS model_id";
+  const providerColumn = columns.includes("provider")
+    ? "provider"
+    : "platform AS provider";
   const statement = database.prepare(`
     SELECT
       platform,
+      ${providerColumn},
       date,
       ${modelColumn},
       input_tokens,
@@ -68,6 +72,7 @@ function readRows(database: Database): UsageRow[] {
       }
       rows.push({
         platform: asString(raw.platform, "platform"),
+        provider: asString(raw.provider, "provider"),
         date: asString(raw.date, "date"),
         modelId: asString(raw.model_id, "model_id"),
         inputTokens,
