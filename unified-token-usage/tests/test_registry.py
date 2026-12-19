@@ -12,7 +12,8 @@ class RegistryTests(unittest.TestCase):
     def test_builtin_adapters_are_discovered_without_central_registration(self) -> None:
         registry = AdapterRegistry()
         self.assertEqual(
-            registry.platforms(), ["deepseek", "opencode", "qianfan", "qianwenai"]
+            registry.platforms(),
+            ["commandcode", "deepseek", "opencode", "qianfan", "qianwenai"],
         )
         for platform in registry.platforms():
             adapter = registry.resolve(platform)

@@ -10,6 +10,7 @@ import {
   filterRowsByRange,
   getAvailableRange,
   getProviderBillingType,
+  getProviderGroup,
   getProviderLabel,
   PROVIDER_BILLING_LABELS,
   isValidRange,
@@ -141,6 +142,16 @@ describe("usage calculations", () => {
         platform: "qianwenai",
         provider: "qianwen",
       },
+      {
+        ...rows[0],
+        platform: "commandcode",
+        provider: "commandcode/pareto",
+      },
+      {
+        ...rows[0],
+        platform: "commandcode",
+        provider: "commandcode/novita",
+      },
     ]);
 
     expect(
@@ -150,10 +161,12 @@ describe("usage calculations", () => {
       })),
     ).toEqual([
       { provider: "baidu-qianfan", totalTokens: 2_720_000 },
+      { provider: "commandcode", totalTokens: 2_200_000 },
       { provider: "opencode-go", totalTokens: 2_200_000 },
       { provider: "qianwen", totalTokens: 1_100_000 },
     ]);
-    expect(proportions[0].ratio).toBeCloseTo(2_720_000 / 6_020_000, 10);
+    expect(proportions[0].ratio).toBeCloseTo(2_720_000 / 8_220_000, 10);
+    expect(proportions[1].ratio).toBeCloseTo(2_200_000 / 8_220_000, 10);
     expect(buildProviderTokenProportions([])).toEqual([]);
   });
 
@@ -170,14 +183,19 @@ describe("usage calculations", () => {
   it("translates known provider identifiers and preserves unknown ones", () => {
     expect(getProviderLabel("opencode-go")).toBe("OpenCode Go");
     expect(getProviderLabel("deepseek")).toBe("DeepSeek");
+    expect(getProviderLabel("commandcode")).toBe("Command Code");
+    expect(getProviderLabel("commandcode/pareto")).toBe("Command Code");
     expect(getProviderLabel("qianwen")).toBe("千问AI平台");
     expect(getProviderLabel("baidu-qianfan")).toBe("百度千帆");
     expect(getProviderLabel("openrouter")).toBe("openrouter");
+    expect(getProviderGroup("commandcode/pareto")).toBe("commandcode");
+    expect(getProviderGroup("deepseek")).toBe("deepseek");
   });
 
   it("assigns billing types and display labels to known providers", () => {
     expect(getProviderBillingType("opencode-go")).toBe("plan");
     expect(getProviderBillingType("deepseek")).toBe("postpaid");
+    expect(getProviderBillingType("commandcode/pareto")).toBe("plan");
     expect(getProviderBillingType("qianwen")).toBe("plan");
     expect(getProviderBillingType("baidu-qianfan")).toBe("plan");
     expect(getProviderBillingType("openrouter")).toBeNull();

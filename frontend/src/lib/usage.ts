@@ -222,9 +222,10 @@ export function buildProviderTokenProportions(
   for (const row of rows) {
     const { cachedInput, uncachedInput } = splitInputTokens(row);
     const totalTokens = cachedInput + uncachedInput + row.outputTokens;
+    const provider = getProviderGroup(row.provider);
     totalsByProvider.set(
-      row.provider,
-      (totalsByProvider.get(row.provider) ?? 0) + totalTokens,
+      provider,
+      (totalsByProvider.get(provider) ?? 0) + totalTokens,
     );
   }
 
@@ -349,6 +350,10 @@ export const PROVIDER_METADATA: Readonly<Record<string, ProviderMetadata>> =
       label: "DeepSeek",
       billingType: "postpaid",
     }),
+    commandcode: Object.freeze({
+      label: "Command Code",
+      billingType: "plan",
+    }),
     qianwen: Object.freeze({
       label: "千问AI平台",
       billingType: "plan",
@@ -376,7 +381,16 @@ export const PROVIDER_LABELS: Readonly<Record<string, string>> = Object.freeze(
 );
 
 export function getProviderMetadata(provider: string): ProviderMetadata | null {
-  return PROVIDER_METADATA[provider] ?? null;
+  return (
+    PROVIDER_METADATA[provider] ??
+    PROVIDER_METADATA[getProviderGroup(provider)] ??
+    null
+  );
+}
+
+export function getProviderGroup(provider: string): string {
+  const separator = provider.indexOf("/");
+  return separator === -1 ? provider : provider.slice(0, separator);
 }
 
 export function getProviderLabel(provider: string): string {

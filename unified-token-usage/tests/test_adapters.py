@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from src.contracts import UsageRecord
+from src.errors import DataValidationError
 from src.registry import AdapterRegistry
 
 
@@ -20,6 +21,100 @@ class AdapterTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temporary_directory.cleanup()
+
+    def test_commandcode_aggregates_annual_rows_by_day_provider_and_model(self) -> None:
+        path = self.root / "commandcode-2026.json"
+        payload = {
+            "success": True,
+            "data": [
+                {
+                    "periodDate": "2026-12-19",
+                    "model": "deepseek/deepseek-v4.1-flash",
+                    "provider": "subconscious",
+                    "requests": 2,
+                    "tokensIn": "1500",
+                    "tokensOut": 150,
+                    "cacheReadInputTokens": 800,
+                    "cacheCreationInputTokens": 50,
+                },
+                {
+                    "periodDate": "2026-12-19",
+                    "model": "deepseek/deepseek-v4.1-flash",
+                    "provider": "subconscious",
+                    "requests": 1,
+                    "tokensIn": 500,
+                    "tokensOut": 50,
+                    "cacheReadInputTokens": 100,
+                    "cacheCreationInputTokens": 0,
+                },
+                {
+                    "periodDate": "2026-12-09",
+                    "model": "gpt-5.6-sol",
+                    "provider": "vercel-ai-gateway",
+                    "requests": 2,
+                    "tokensIn": 45995,
+                    "tokensOut": 22,
+                    "cacheReadInputTokens": 0,
+                    "cacheCreationInputTokens": 45989,
+                },
+            ],
+        }
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+        records = self.registry.resolve("commandcode").parse(path)
+
+        self.assertEqual(
+            records,
+            [
+                UsageRecord(
+                    "commandcode",
+                    "2026-12-09",
+                    45995,
+                    22,
+                    0,
+                    "openai/gpt-5.6-sol",
+                    "commandcode/vercel-ai-gateway",
+                ),
+                UsageRecord(
+                    "commandcode",
+                    "2026-12-19",
+                    2000,
+                    200,
+                    900,
+                    "deepseek/deepseek-v4.1-flash",
+                    "commandcode/subconscious",
+                ),
+            ],
+        )
+
+    def test_commandcode_rejects_unsuccessful_and_inconsistent_rows(self) -> None:
+        path = self.root / "commandcode-invalid.json"
+        path.write_text(json.dumps({"success": False, "data": []}), encoding="utf-8")
+
+        with self.assertRaises(DataValidationError):
+            self.registry.resolve("commandcode").parse(path)
+
+        path.write_text(
+            json.dumps(
+                {
+                    "success": True,
+                    "data": [
+                        {
+                            "periodDate": "2026-12-19",
+                            "model": "deepseek/deepseek-v4.1-flash",
+                            "provider": "subconscious",
+                            "tokensIn": 100,
+                            "tokensOut": 10,
+                            "cacheReadInputTokens": 101,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        with self.assertRaises(DataValidationError):
+            self.registry.resolve("commandcode").parse(path)
 
     def test_deepseek_amount_aggregates_series_and_discards_noncanonical_fields(self) -> None:
         path = self.root / "amount.json"

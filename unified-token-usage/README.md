@@ -27,7 +27,7 @@
 ```
 
 - `platform`：来源平台。
-- `provider`：实际提供服务的渠道或平台标识，例如 `qianwen`、`baidu-qianfan`、`deepseek`。
+- `provider`：实际提供服务的渠道或平台标识，支持用 `/` 表示父子层级，例如 `qianwen`、`baidu-qianfan`、`commandcode/pareto`。
 - `date`：UTC+8 时区下的自然日，格式为 `YYYY-MM-DD`。
 - `model_id`：模型 ID，格式为 `厂商/模型名`，例如 `deepseek/deepseek-v4.1-flash`。无法确定模型且未指定 fallback 时为 `unknown`。
 - `input_tokens`：包含缓存命中和缓存写入的总输入 Token。
@@ -38,6 +38,7 @@
 
 | 平台 | Provider | 输入 Token | 输出 Token | 缓存 Token | 说明 |
 |---|---|---|---|---|---|
+| Command Code `commandcode` | `commandcode/<原始 provider>`（缺省 `commandcode`） | `tokensIn` | `tokensOut` | `cacheReadInputTokens` | 解析年度接口 `/internal/usage/year?year=YYYY` 的分日、分模型、分 Provider 汇总；`tokensIn` 已包含缓存读取与缓存写入，`cached_tokens` 只记录缓存读取 |
 | DeepSeek `deepseek` | `deepseek` | `PROMPT_CACHE_HIT_TOKEN + PROMPT_CACHE_MISS_TOKEN` | `RESPONSE_TOKEN` | `PROMPT_CACHE_HIT_TOKEN` | 从 `series[].model` 识别模型，按日期和模型汇总；纯 `cost` 导出返回 0 条 |
 | OpenCode `opencode` | 原始导出的 `provider` 列（缺省 `opencode`） | `input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens` | `output_tokens` | `cache_read_tokens` | 从 `model` 识别模型，按日期、Provider 和模型汇总；原始 `input_tokens` 为非缓存输入 |
 | 千帆 `qianfan` | `baidu-qianfan` | `输入 Token` | `输出 Token` | `缓存命中 Token` | 从 `模型/工具` 识别模型，按自然日和模型汇总 |

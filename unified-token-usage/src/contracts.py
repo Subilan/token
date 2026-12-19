@@ -10,7 +10,9 @@ from typing import ClassVar, Sequence
 
 ADAPTER_API_VERSION = 1
 PLATFORM_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
-PROVIDER_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9._-]*$")
+PROVIDER_NAME_PATTERN = re.compile(
+    r"^[a-z][a-z0-9._-]*(?:/[a-z][a-z0-9._-]*)*$"
+)
 MODEL_ID_PATTERN = re.compile(
     r"^[a-z0-9][a-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:@+\-/]*$"
 )
@@ -28,8 +30,9 @@ def validate_provider(provider: str) -> str:
         return candidate
     if not PROVIDER_NAME_PATTERN.fullmatch(candidate):
         raise ValueError(
-            "provider must start with a lowercase letter and contain only "
-            f"lowercase letters, digits, '.', '_' or '-', got {provider!r}"
+            "provider must contain lowercase segments separated by '/', "
+            "starting with a letter and using only lowercase letters, digits, "
+            f"'.', '_' or '-', got {provider!r}"
         )
     return candidate
 
@@ -62,9 +65,9 @@ class UsageRecord:
     writes. ``cached_tokens`` is therefore a subset of ``input_tokens``.
     ``model_id`` is ``vendor/model``, or ``None`` while an older adapter is
     awaiting the pipeline's fallback resolution.
-    ``provider`` identifies the serving channel (for example ``qianwen`` or
-    ``baidu-qianfan``), or ``None`` while an older adapter is awaiting the
-    pipeline's adapter-level provider resolution.
+    ``provider`` identifies the serving channel (for example ``qianwen``,
+    ``baidu-qianfan`` or ``commandcode/pareto``), or ``None`` while an older
+    adapter is awaiting the pipeline's adapter-level provider resolution.
     """
 
     platform: str
