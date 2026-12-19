@@ -63,7 +63,7 @@ export function formatRangeLabel(range: { start: string; end: string }): string 
   if (range.start === range.end) {
     return range.start;
   }
-  return `${range.start} — ${range.end}`;
+  return `${range.start}—${range.end}`;
 }
 
 function formatCompactUnit(

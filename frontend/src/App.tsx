@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { loadUsageRows } from "@/lib/database";
+import { formatRangeLabel } from "@/lib/format";
 import {
   ALL_TOKEN_METRICS,
   addDays,
@@ -131,17 +132,9 @@ export default function App() {
     <div className="min-h-screen bg-background">
       <div className="mx-auto w-full max-w-[1280px] px-4 py-5 sm:px-6 sm:py-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <img
-              src={`${import.meta.env.BASE_URL}favicon.svg`}
-              alt=""
-              aria-hidden="true"
-              className="size-8 shrink-0"
-            />
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
-              Token Usage
-            </h1>
-          </div>
+          <h1 className="min-h-7 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+            {formatRangeLabel(range)}
+          </h1>
           <Tabs
             value={activeRangeTab}
             onValueChange={(value) => {
@@ -191,9 +184,13 @@ export default function App() {
               />
               {loading ? (
                 <Card aria-label="正在加载用量趋势">
-                  <CardHeader>
-                    <Skeleton className="h-5 w-20" />
-                    <Skeleton className="h-4 w-36" />
+                  <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+                    <Skeleton className="h-8 w-28" />
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                      <Skeleton className="h-8 w-28" />
+                      <Skeleton className="h-8 w-36" />
+                      <Skeleton className="h-8 w-20" />
+                    </div>
                   </CardHeader>
                   <CardContent>
                     <Skeleton className="h-80 w-full" />

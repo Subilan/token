@@ -10,12 +10,7 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   ChartContainer,
   ChartLegend,
@@ -249,10 +244,8 @@ export function UsageChartPanel({
   const noMetrics = dimension === "token" && selectedMetrics.length === 0;
   const noRows = !invalidRange && summary.rowCount === 0;
   const showEmpty = invalidRange || noMetrics || noRows;
-  const dateRange = formatRangeLabel(range);
-  const cardTitle = `${dateRange}的${
-    dimension === "cost" ? "参考开销" : "token使用情况"
-  }`;
+  const showMetricControls =
+    dimension === "token" || summary.unpricedRowCount > 0;
   const chartLabel = `${formatRangeLabel(range)} ${
     dimension === "cost" ? "参考花费" : "Token 用量"
   }条形图`;
@@ -269,28 +262,23 @@ export function UsageChartPanel({
 
   return (
     <Card>
-      <CardHeader className="flex flex-wrap items-center gap-3">
-        <CardTitle className="min-w-0">{cardTitle}</CardTitle>
-        <div className="ml-auto">
-          <Tabs
-            value={dimension}
-            onValueChange={(value) => {
-              if (value === "token" || value === "cost") {
-                onDimensionChange(value);
-              }
-            }}
-            aria-label="统计维度"
-          >
-            <TabsList>
-              <TabsTrigger value="token">Token</TabsTrigger>
-              <TabsTrigger value="cost">开销</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {(dimension === "token" || summary.unpricedRowCount > 0) && (
-          <div className="flex flex-wrap items-center gap-2">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          value={dimension}
+          onValueChange={(value) => {
+            if (value === "token" || value === "cost") {
+              onDimensionChange(value);
+            }
+          }}
+          aria-label="统计维度"
+        >
+          <TabsList>
+            <TabsTrigger value="token">Token</TabsTrigger>
+            <TabsTrigger value="cost">开销</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {showMetricControls && (
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {dimension === "token" && (
               <div
                 className="flex flex-wrap items-center gap-2"
@@ -343,7 +331,8 @@ export function UsageChartPanel({
             )}
           </div>
         )}
-
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
         {showEmpty ? (
           <Empty className="min-h-80 border border-dashed">
             <EmptyHeader>
