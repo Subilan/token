@@ -16,7 +16,6 @@ export interface DateRange {
 
 export type TokenMetric = "cachedInput" | "uncachedInput" | "output";
 export type ChartDimension = "token" | "cost";
-export type ChartType = "line" | "bar";
 
 export interface UsageSummary {
   totalCachedInput: number;

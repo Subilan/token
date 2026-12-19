@@ -4,13 +4,12 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Line,
-  LineChart,
   XAxis,
   YAxis,
 } from "recharts";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -32,21 +31,18 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@/components/ui/toggle-group";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   formatCompactCount,
   formatCompactCurrency,
   formatRangeLabel,
   formatShortDate,
 } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import {
   ALL_TOKEN_METRICS,
   TOKEN_METRIC_LABELS,
   type ChartDimension,
-  type ChartType,
   type DailyUsage,
   type DateRange,
   type TokenMetric,
@@ -110,20 +106,17 @@ function getLayeredBarSize(containerWidth: number, pointCount: number): number {
 
 interface ChartPanelProps {
   points: DailyUsage[];
-  chartType: ChartType;
   dimension: ChartDimension;
   selectedMetrics: TokenMetric[];
   range: DateRange;
   summary: UsageSummary;
   invalidRange: boolean;
-  onChartTypeChange: (value: ChartType) => void;
   onDimensionChange: (value: ChartDimension) => void;
   onSelectedMetricsChange: (value: TokenMetric[]) => void;
 }
 
 interface UsageChartProps {
   data: DailyUsage[];
-  chartType: ChartType;
   dimension: ChartDimension;
   selectedMetrics: TokenMetric[];
   label: string;
@@ -131,14 +124,12 @@ interface UsageChartProps {
 
 function UsageChart({
   data,
-  chartType,
   dimension,
   selectedMetrics,
   label,
 }: UsageChartProps) {
   const seriesKeys =
     dimension === "cost" ? (["cost"] as const) : selectedMetrics;
-  const showDots = data.length <= 14;
   const [containerRef, containerWidth] = useElementWidth<HTMLDivElement>();
   const barSize = getLayeredBarSize(containerWidth, data.length);
   const formatValue = (value: number) =>
@@ -153,81 +144,42 @@ function UsageChart({
         className="aspect-auto h-full w-full"
         aria-label={label}
       >
-        {chartType === "line" ? (
-          <LineChart accessibilityLayer data={data} margin={{ left: 4, right: 12 }}>
-            <CartesianGrid vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickLine={false}
-              axisLine={false}
-              tickMargin={8}
-              minTickGap={32}
-              tickFormatter={(value: string) => formatShortDate(value)}
+        <BarChart
+          accessibilityLayer
+          data={data}
+          margin={{ left: 4, right: 12 }}
+          barGap={-barSize}
+        >
+          <CartesianGrid vertical={false} />
+          <XAxis
+            dataKey="date"
+            tickLine={false}
+            axisLine={false}
+            tickMargin={8}
+            minTickGap={32}
+            tickFormatter={(value: string) => formatShortDate(value)}
+          />
+          <YAxis
+            width={56}
+            tickLine={false}
+            axisLine={false}
+            tickMargin={8}
+            tickFormatter={formatValue}
+          />
+          <ChartTooltip content={<ChartTooltipContent indicator="dot" />} />
+          <ChartLegend content={<ChartLegendContent />} itemSorter={null} />
+          {seriesKeys.map((key) => (
+            <Bar
+              key={key}
+              dataKey={key}
+              name={key}
+              fill={`var(--color-${key})`}
+              radius={[3, 3, 0, 0]}
+              barSize={barSize}
+              zIndex={BAR_Z_INDEX[key]}
             />
-            <YAxis
-              width={56}
-              tickLine={false}
-              axisLine={false}
-              tickMargin={8}
-              tickFormatter={formatValue}
-            />
-            <ChartTooltip
-              content={<ChartTooltipContent indicator="line" />}
-            />
-            <ChartLegend content={<ChartLegendContent />} itemSorter={null} />
-            {seriesKeys.map((key) => (
-              <Line
-                key={key}
-                dataKey={key}
-                name={key}
-                stroke={`var(--color-${key})`}
-                strokeWidth={2}
-                dot={showDots ? { r: 2 } : false}
-                activeDot={{ r: 4 }}
-                isAnimationActive={false}
-              />
-            ))}
-          </LineChart>
-        ) : (
-          <BarChart
-            accessibilityLayer
-            data={data}
-            margin={{ left: 4, right: 12 }}
-            barGap={-barSize}
-          >
-            <CartesianGrid vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickLine={false}
-              axisLine={false}
-              tickMargin={8}
-              minTickGap={32}
-              tickFormatter={(value: string) => formatShortDate(value)}
-            />
-            <YAxis
-              width={56}
-              tickLine={false}
-              axisLine={false}
-              tickMargin={8}
-              tickFormatter={formatValue}
-            />
-            <ChartTooltip
-              content={<ChartTooltipContent indicator="dot" />}
-            />
-            <ChartLegend content={<ChartLegendContent />} itemSorter={null} />
-            {seriesKeys.map((key) => (
-              <Bar
-                key={key}
-                dataKey={key}
-                name={key}
-                fill={`var(--color-${key})`}
-                radius={[3, 3, 0, 0]}
-                barSize={barSize}
-                zIndex={BAR_Z_INDEX[key]}
-              />
-            ))}
-          </BarChart>
-        )}
+          ))}
+        </BarChart>
       </ChartContainer>
     </div>
   );
@@ -235,13 +187,11 @@ function UsageChart({
 
 export function UsageChartPanel({
   points,
-  chartType,
   dimension,
   selectedMetrics,
   range,
   summary,
   invalidRange,
-  onChartTypeChange,
   onDimensionChange,
   onSelectedMetricsChange,
 }: ChartPanelProps) {
@@ -259,14 +209,13 @@ export function UsageChartPanel({
   const noMetrics = dimension === "token" && selectedMetrics.length === 0;
   const noRows = !invalidRange && summary.rowCount === 0;
   const showEmpty = invalidRange || noMetrics || noRows;
-  const dateRange =
-    range.start === range.end ? range.start : `${range.start}—${range.end}`;
+  const dateRange = formatRangeLabel(range);
   const cardTitle = `${dateRange}的${
     dimension === "cost" ? "参考开销" : "token使用情况"
   }`;
   const chartLabel = `${formatRangeLabel(range)} ${
     dimension === "cost" ? "参考花费" : "Token 用量"
-  }${chartType === "line" ? "折线图" : "条形图"}`;
+  }条形图`;
   const emptyTitle = invalidRange
     ? "日期范围无效"
     : noMetrics
@@ -280,16 +229,10 @@ export function UsageChartPanel({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>{cardTitle}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            spacing={1}
+      <CardHeader className="flex flex-wrap items-center gap-3">
+        <CardTitle className="min-w-0">{cardTitle}</CardTitle>
+        <div className="ml-auto">
+          <Tabs
             value={dimension}
             onValueChange={(value) => {
               if (value === "token" || value === "cost") {
@@ -298,57 +241,60 @@ export function UsageChartPanel({
             }}
             aria-label="统计维度"
           >
-            <ToggleGroupItem value="token">Token</ToggleGroupItem>
-            <ToggleGroupItem value="cost">开销</ToggleGroupItem>
-          </ToggleGroup>
-
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            value={chartType}
-            onValueChange={(value) => {
-              if (value === "line" || value === "bar") {
-                onChartTypeChange(value);
-              }
-            }}
-            aria-label="图表类型"
-          >
-            <ToggleGroupItem value="line">折线</ToggleGroupItem>
-            <ToggleGroupItem value="bar">条形</ToggleGroupItem>
-          </ToggleGroup>
+            <TabsList>
+              <TabsTrigger value="token">Token</TabsTrigger>
+              <TabsTrigger value="cost">开销</TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
-
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
         {(dimension === "token" || summary.unpricedRowCount > 0) && (
           <div className="flex flex-wrap items-center gap-2">
             {dimension === "token" && (
-              <ToggleGroup
-                type="multiple"
-                variant="outline"
-                size="sm"
-                spacing={1}
-                value={selectedMetrics}
-                onValueChange={(values) => {
-                  const ordered = ALL_TOKEN_METRICS.filter((metric) =>
-                    values.includes(metric),
-                  );
-                  onSelectedMetricsChange(ordered);
-                }}
+              <div
+                className="flex flex-wrap items-center gap-2"
+                role="group"
                 aria-label="Token 指标"
               >
-                {ALL_TOKEN_METRICS.map((metric) => (
-                  <ToggleGroupItem key={metric} value={metric}>
-                    <span
-                      className="size-2 rounded-full"
-                      style={{
-                        backgroundColor: CHART_CONFIG[metric].color,
+                {ALL_TOKEN_METRICS.map((metric) => {
+                  const selected = selectedMetrics.includes(metric);
+                  return (
+                    <Button
+                      key={metric}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-pressed={selected}
+                      className={cn(
+                        selected &&
+                          "border-primary/45 bg-primary/15 text-primary shadow-xs hover:bg-primary/20 hover:text-primary",
+                      )}
+                      onClick={() => {
+                        const next = selected
+                          ? selectedMetrics.filter((item) => item !== metric)
+                          : [...selectedMetrics, metric];
+                        onSelectedMetricsChange(
+                          ALL_TOKEN_METRICS.filter((item) =>
+                            next.includes(item),
+                          ),
+                        );
                       }}
-                    />
-                    {TOKEN_METRIC_LABELS[metric]}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+                    >
+                      <span
+                        className={cn(
+                          "size-2 rounded-full transition-opacity",
+                          !selected && "opacity-65",
+                        )}
+                        style={{
+                          backgroundColor: CHART_CONFIG[metric].color,
+                        }}
+                      />
+                      {TOKEN_METRIC_LABELS[metric]}
+                    </Button>
+                  );
+                })}
+              </div>
             )}
             {summary.unpricedRowCount > 0 && (
               <Badge variant="outline">
@@ -371,7 +317,6 @@ export function UsageChartPanel({
         ) : (
           <UsageChart
             data={chartData}
-            chartType={chartType}
             dimension={dimension}
             selectedMetrics={selectedMetrics}
             label={chartLabel}

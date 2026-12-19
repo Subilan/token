@@ -23,7 +23,6 @@ import {
   isValidRange,
   summarizeRows,
   type ChartDimension,
-  type ChartType,
   type DateRange,
   type TokenMetric,
   type UsageRow,
@@ -69,7 +68,6 @@ export default function App() {
   const [reloadToken, setReloadToken] = useState(0);
   const [range, setRange] = useState<DateRange>(EMPTY_RANGE);
   const [dimension, setDimension] = useState<ChartDimension>("token");
-  const [chartType, setChartType] = useState<ChartType>("line");
   const [selectedMetrics, setSelectedMetrics] = useState<TokenMetric[]>([
     ...ALL_TOKEN_METRICS,
   ]);
@@ -196,13 +194,11 @@ export default function App() {
               ) : (
                 <UsageChartPanel
                   points={dailyUsage}
-                  chartType={chartType}
                   dimension={dimension}
                   selectedMetrics={selectedMetrics}
                   range={range}
                   summary={summary}
                   invalidRange={invalidRange}
-                  onChartTypeChange={setChartType}
                   onDimensionChange={setDimension}
                   onSelectedMetricsChange={setSelectedMetrics}
                 />
