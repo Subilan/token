@@ -1,4 +1,5 @@
 token-data-raw/
+output/
 __pycache__/
 *.py[cod]
 node_modules/
