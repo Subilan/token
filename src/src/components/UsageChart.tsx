@@ -35,6 +35,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   formatCompactCount,
   formatCompactCurrency,
+  formatInteger,
   formatRangeLabel,
   formatShortDate,
 } from "@/lib/format";
@@ -68,13 +69,11 @@ const CHART_CONFIG = {
   },
 } satisfies ChartConfig;
 
-const BAR_Z_INDEX: Readonly<Record<TokenMetric | "cost", number>> =
-  Object.freeze({
-    cachedInput: 301,
-    uncachedInput: 302,
-    output: 303,
-    cost: 301,
-  });
+const TOKEN_STACK_ORDER: readonly TokenMetric[] = Object.freeze([
+  "output",
+  "uncachedInput",
+  "cachedInput",
+]);
 const MAX_BAR_SIZE = 18;
 const CHART_HORIZONTAL_INSET = 4 + 12 + 56;
 
@@ -128,14 +127,21 @@ function UsageChart({
   selectedMetrics,
   label,
 }: UsageChartProps) {
+  const tokenSeriesKeys = TOKEN_STACK_ORDER.filter((key) =>
+    selectedMetrics.includes(key),
+  );
   const seriesKeys =
-    dimension === "cost" ? (["cost"] as const) : selectedMetrics;
+    dimension === "cost" ? (["cost"] as const) : tokenSeriesKeys;
+  const topTokenSeriesKey = tokenSeriesKeys[tokenSeriesKeys.length - 1];
   const [containerRef, containerWidth] = useElementWidth<HTMLDivElement>();
   const barSize = getLayeredBarSize(containerWidth, data.length);
   const formatValue = (value: number) =>
     dimension === "cost"
       ? formatCompactCurrency(value)
       : formatCompactCount(value);
+  // Recharts keeps bar portals and animations keyed by graphical item state.
+  // Remount on series/range changes so scale and stacking order stay stable.
+  const barChartKey = `${seriesKeys.join("|")}:${label}`;
 
   return (
     <div ref={containerRef} className="h-80 w-full">
@@ -145,10 +151,10 @@ function UsageChart({
         aria-label={label}
       >
         <BarChart
+          key={barChartKey}
           accessibilityLayer
           data={data}
           margin={{ left: 4, right: 12 }}
-          barGap={-barSize}
         >
           <CartesianGrid vertical={false} />
           <XAxis
@@ -166,19 +172,53 @@ function UsageChart({
             tickMargin={8}
             tickFormatter={formatValue}
           />
-          <ChartTooltip content={<ChartTooltipContent indicator="dot" />} />
+          <ChartTooltip
+            content={
+              <ChartTooltipContent
+                indicator="dot"
+                labelFormatter={
+                  dimension === "token"
+                    ? (value, payload) => {
+                        const point = payload?.[0]?.payload as
+                          | DailyUsage
+                          | undefined;
+                        const totalTokens = point
+                          ? point.cachedInput +
+                            point.uncachedInput +
+                            point.output
+                          : null;
+                        return (
+                          <span className="flex w-full items-center justify-between gap-4">
+                            <span>{String(value)}</span>
+                            {totalTokens !== null && (
+                              <span className="shrink-0 font-mono font-medium text-foreground">
+                                {formatInteger(totalTokens)}
+                              </span>
+                            )}
+                          </span>
+                        );
+                      }
+                    : undefined
+                }
+              />
+            }
+          />
           <ChartLegend content={<ChartLegendContent />} itemSorter={null} />
-          {seriesKeys.map((key) => (
-            <Bar
-              key={key}
-              dataKey={key}
-              name={key}
-              fill={`var(--color-${key})`}
-              radius={[3, 3, 0, 0]}
-              barSize={barSize}
-              zIndex={BAR_Z_INDEX[key]}
-            />
-          ))}
+          {seriesKeys.map((key) => {
+            const stacked = dimension === "token";
+            const isTopSegment = stacked && key === topTokenSeriesKey;
+            return (
+              <Bar
+                key={key}
+                dataKey={key}
+                name={key}
+                stackId={stacked ? "token" : undefined}
+                fill={`var(--color-${key})`}
+                radius={!stacked || isTopSegment ? [3, 3, 0, 0] : 0}
+                barSize={barSize}
+              />
+            );
+          })}
         </BarChart>
       </ChartContainer>
     </div>
