@@ -131,9 +131,17 @@ export default function App() {
     <div className="min-h-screen bg-background">
       <div className="mx-auto w-full max-w-[1280px] px-4 py-5 sm:px-6 sm:py-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
-            Token Usage
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <img
+              src={`${import.meta.env.BASE_URL}favicon.svg`}
+              alt=""
+              aria-hidden="true"
+              className="size-8 shrink-0"
+            />
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              Token Usage
+            </h1>
+          </div>
           <Tabs
             value={activeRangeTab}
             onValueChange={(value) => {

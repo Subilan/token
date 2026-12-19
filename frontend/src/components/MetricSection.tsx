@@ -27,7 +27,7 @@ function MetricCard({ label, value }: MetricCardProps) {
     <Card>
       <CardHeader>
         <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-2xl font-normal">
+        <CardTitle className="text-2xl font-bold">
           {value}
         </CardTitle>
       </CardHeader>
