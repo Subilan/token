@@ -1,7 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/roboto";
+@import "@fontsource-variable/source-sans-3";
+@import "@fontsource-variable/source-code-pro";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -74,11 +75,13 @@
   --color-chart-output: var(--chart-output);
   --color-chart-cost: var(--chart-cost);
   --font-sans:
-    "Roboto Variable", "Roboto", "PingFang SC", "Hiragino Sans GB",
-    "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+    "Source Sans 3 Variable", "Source Sans 3", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui,
+    sans-serif;
   --font-mono:
-    "Roboto Variable", "Roboto", "PingFang SC", "Hiragino Sans GB",
-    "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+    "Source Code Pro Variable", "Source Code Pro", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", ui-monospace, SFMono-Regular,
+    Menlo, Consolas, monospace;
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: var(--radius);
@@ -133,14 +136,15 @@ button {
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
+  --primary: #60a5fa;
+  --primary-foreground: #0f172a;
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -150,7 +154,21 @@ button {
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --ring: #60a5fa;
+  --chart-cached-input: #93c5fd;
+  --chart-uncached-input: #60a5fa;
+  --chart-output: #3b82f6;
+  --chart-cost: #fbbf24;
+  --chart-model-1: #60a5fa;
+  --chart-model-2: #22d3ee;
+  --chart-model-3: #2dd4bf;
+  --chart-model-4: #fbbf24;
+  --chart-model-5: #a78bfa;
+  --chart-model-6: #f472b6;
+  --chart-model-7: #94a3b8;
+  --chart-model-8: #a3e635;
+  --chart-model-9: #fb923c;
+  --chart-model-10: #818cf8;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -164,6 +182,11 @@ button {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+}
+
+.dark ::selection {
+  background: #1e40af;
+  color: #f8fafc;
 }
 
 @layer base {

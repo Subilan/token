@@ -69,7 +69,9 @@ const TOKEN_STACK_ORDER: readonly TokenMetric[] = Object.freeze([
   "uncachedInput",
   "cachedInput",
 ]);
-const MAX_BAR_SIZE = 18;
+const DEFAULT_MAX_BAR_SIZE = 18;
+const SPARSE_MAX_BAR_SIZE = 36;
+const SPARSE_CHART_THRESHOLD = 7;
 const CHART_HORIZONTAL_INSET = 4 + 12 + 56;
 
 function useElementWidth<T extends HTMLElement>() {
@@ -92,10 +94,14 @@ function useElementWidth<T extends HTMLElement>() {
 }
 
 function getLayeredBarSize(containerWidth: number, pointCount: number): number {
-  if (pointCount === 0) return MAX_BAR_SIZE;
+  const maxBarSize =
+    pointCount <= SPARSE_CHART_THRESHOLD
+      ? SPARSE_MAX_BAR_SIZE
+      : DEFAULT_MAX_BAR_SIZE;
+  if (pointCount === 0) return maxBarSize;
   const plotWidth = Math.max(0, containerWidth - CHART_HORIZONTAL_INSET);
-  const bandWidth = plotWidth > 0 ? plotWidth / pointCount : MAX_BAR_SIZE;
-  return Math.max(1, Math.min(MAX_BAR_SIZE, Math.floor(bandWidth * 0.75)));
+  const bandWidth = plotWidth > 0 ? plotWidth / pointCount : maxBarSize;
+  return Math.max(1, Math.min(maxBarSize, Math.floor(bandWidth * 0.75)));
 }
 
 interface ChartPanelProps {
@@ -186,7 +192,7 @@ function UsageChart({
                           <span className="flex w-full items-center justify-between gap-4">
                             <span>{String(value)}</span>
                             {totalTokens !== null && (
-                              <span className="shrink-0 font-mono font-medium text-foreground">
+                              <span className="shrink-0 font-sans font-medium text-foreground">
                                 {formatInteger(totalTokens)}
                               </span>
                             )}

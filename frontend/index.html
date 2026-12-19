@@ -8,6 +8,36 @@
       content="基于本地 SQLite 用量数据的人民币 Token 用量与参考花费分析面板"
     />
     <meta name="theme-color" content="#ffffff" />
+    <script>
+      (() => {
+        const storageKey = "token-use-view-theme";
+        let preference = "system";
+
+        try {
+          const stored = window.localStorage.getItem(storageKey);
+          if (
+            stored === "light" ||
+            stored === "dark" ||
+            stored === "system"
+          ) {
+            preference = stored;
+          }
+        } catch {
+          // Keep the system preference when storage is unavailable.
+        }
+
+        const useDark =
+          preference === "dark" ||
+          (preference === "system" &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        const root = document.documentElement;
+        root.classList.toggle("dark", useDark);
+        root.style.colorScheme = useDark ? "dark" : "light";
+        document
+          .querySelector('meta[name="theme-color"]')
+          ?.setAttribute("content", useDark ? "#0a0a0a" : "#ffffff");
+      })();
+    </script>
     <title>Token 用量</title>
   </head>
   <body>

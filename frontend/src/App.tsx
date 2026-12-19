@@ -3,6 +3,7 @@ import { CircleAlertIcon } from "lucide-react";
 
 import { MetricSection } from "@/components/MetricSection";
 import { OverallUsageCharts } from "@/components/OverallUsageCharts";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { UsageChartPanel } from "@/components/UsageChart";
 import {
   Alert,
@@ -139,28 +140,33 @@ export default function App() {
           <h1 className="min-h-7 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
             {isAllRange ? "整体使用情况" : formatRangeLabel(range)}
           </h1>
-          <Tabs
-            value={availableRange ? selectedRangeTab : ""}
-            onValueChange={(value) => {
-              const preset = rangePresets.find((item) => item.label === value);
-              if (preset) {
-                setSelectedRangeTab(preset.label);
-              }
-            }}
-            aria-label="时间范围"
-          >
-            <TabsList>
-              {RANGE_TABS.map((label) => (
-                <TabsTrigger
-                  key={label}
-                  value={label}
-                  disabled={loading || error !== null || !availableRange}
-                >
-                  {label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Tabs
+              value={availableRange ? selectedRangeTab : ""}
+              onValueChange={(value) => {
+                const preset = rangePresets.find(
+                  (item) => item.label === value,
+                );
+                if (preset) {
+                  setSelectedRangeTab(preset.label);
+                }
+              }}
+              aria-label="时间范围"
+            >
+              <TabsList>
+                {RANGE_TABS.map((label) => (
+                  <TabsTrigger
+                    key={label}
+                    value={label}
+                    disabled={loading || error !== null || !availableRange}
+                  >
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
         </div>
 
         <main className="mt-6 flex flex-col gap-4">
