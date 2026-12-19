@@ -11,14 +11,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator, Literal, Sequence
 
-from .contracts import FileAdapter, InputSource, UsageRecord
+from .contracts import FileAdapter, InputSource, UNKNOWN_MODEL_ID, UsageRecord
 from .errors import DataValidationError, StoreError
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 CSV_COLUMNS = (
     "platform",
     "date",
+    "model_id",
     "input_tokens",
     "output_tokens",
     "cached_tokens",
@@ -43,6 +44,7 @@ class AppliedSource:
     inserted: int = 0
     updated: int = 0
     unchanged: int = 0
+    removed: int = 0
 
 
 class UsageStore:
@@ -76,12 +78,13 @@ class UsageStore:
                         CREATE TABLE usage_records (
                             platform TEXT NOT NULL,
                             date TEXT NOT NULL,
+                            model_id TEXT NOT NULL,
                             input_tokens INTEGER NOT NULL CHECK (input_tokens >= 0),
                             output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),
                             cached_tokens INTEGER NOT NULL CHECK (cached_tokens >= 0),
                             adapter_version TEXT NOT NULL,
                             updated_at TEXT NOT NULL,
-                            PRIMARY KEY (platform, date),
+                            PRIMARY KEY (platform, date, model_id),
                             CHECK (cached_tokens <= input_tokens)
                         ) WITHOUT ROWID;
 
@@ -95,9 +98,11 @@ class UsageStore:
                             PRIMARY KEY (platform, adapter_version, content_sha256)
                         ) WITHOUT ROWID;
 
-                        PRAGMA user_version = 1;
+                        PRAGMA user_version = 2;
                         """
                     )
+                elif version == 1:
+                    self._migrate_v1_to_v2(connection)
                 elif version != SCHEMA_VERSION:
                     raise StoreError(
                         f"{self.path}: unsupported store schema version {version}; "
@@ -105,6 +110,47 @@ class UsageStore:
                     )
         except sqlite3.Error as exc:
             raise StoreError(f"{self.path}: unable to initialize store: {exc}") from exc
+
+    def _migrate_v1_to_v2(self, connection: sqlite3.Connection) -> None:
+        """Add the model dimension while preserving pre-existing rows."""
+
+        try:
+            connection.executescript(
+                """
+                BEGIN IMMEDIATE;
+
+                CREATE TABLE usage_records_v2 (
+                    platform TEXT NOT NULL,
+                    date TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    input_tokens INTEGER NOT NULL CHECK (input_tokens >= 0),
+                    output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),
+                    cached_tokens INTEGER NOT NULL CHECK (cached_tokens >= 0),
+                    adapter_version TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (platform, date, model_id),
+                    CHECK (cached_tokens <= input_tokens)
+                ) WITHOUT ROWID;
+
+                INSERT INTO usage_records_v2 (
+                    platform, date, model_id, input_tokens, output_tokens,
+                    cached_tokens, adapter_version, updated_at
+                )
+                SELECT
+                    platform, date, 'unknown', input_tokens, output_tokens,
+                    cached_tokens, adapter_version, updated_at
+                FROM usage_records;
+
+                DROP TABLE usage_records;
+                ALTER TABLE usage_records_v2 RENAME TO usage_records;
+                PRAGMA user_version = 2;
+                COMMIT;
+                """
+            )
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
 
     def has_ingestion(
         self, platform: str, adapter_version: str, content_sha256: str
@@ -174,14 +220,15 @@ class UsageStore:
 
                         self._validate_records(item)
                         existing_rows = {
-                            row["date"]: (
+                            (row["date"], row["model_id"]): (
                                 row["input_tokens"],
                                 row["output_tokens"],
                                 row["cached_tokens"],
                             )
                             for row in connection.execute(
                                 """
-                                SELECT date, input_tokens, output_tokens, cached_tokens
+                                SELECT date, model_id, input_tokens, output_tokens,
+                                       cached_tokens
                                 FROM usage_records
                                 WHERE platform = ?
                                 """,
@@ -192,24 +239,35 @@ class UsageStore:
                         inserted = 0
                         updated = 0
                         unchanged = 0
+                        models_by_date: dict[str, set[str]] = {}
                         for record in item.records:
+                            if record.model_id is None:
+                                raise DataValidationError(
+                                    f"{item.source.path}: record for {record.date} has "
+                                    "no resolved model_id"
+                                )
+                            model_id = record.model_id
+                            models_by_date.setdefault(record.date, set()).add(model_id)
                             values = (
                                 record.input_tokens,
                                 record.output_tokens,
                                 record.cached_tokens,
                             )
-                            previous = existing_rows.get(record.date)
+                            row_key = (record.date, model_id)
+                            previous = existing_rows.get(row_key)
                             if previous is None:
                                 connection.execute(
                                     """
                                     INSERT INTO usage_records (
-                                        platform, date, input_tokens, output_tokens,
-                                        cached_tokens, adapter_version, updated_at
-                                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                                        platform, date, model_id, input_tokens,
+                                        output_tokens, cached_tokens, adapter_version,
+                                        updated_at
+                                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                                     """,
                                     (
                                         record.platform,
                                         record.date,
+                                        model_id,
                                         record.input_tokens,
                                         record.output_tokens,
                                         record.cached_tokens,
@@ -225,7 +283,7 @@ class UsageStore:
                                     SET input_tokens = ?, output_tokens = ?,
                                         cached_tokens = ?, adapter_version = ?,
                                         updated_at = ?
-                                    WHERE platform = ? AND date = ?
+                                    WHERE platform = ? AND date = ? AND model_id = ?
                                     """,
                                     (
                                         record.input_tokens,
@@ -235,6 +293,7 @@ class UsageStore:
                                         timestamp,
                                         record.platform,
                                         record.date,
+                                        model_id,
                                     ),
                                 )
                                 updated += 1
@@ -243,12 +302,36 @@ class UsageStore:
                                     """
                                     UPDATE usage_records
                                     SET adapter_version = ?, updated_at = ?
-                                    WHERE platform = ? AND date = ?
+                                    WHERE platform = ? AND date = ? AND model_id = ?
                                     """,
-                                    (version, timestamp, record.platform, record.date),
+                                    (
+                                        version,
+                                        timestamp,
+                                        record.platform,
+                                        record.date,
+                                        model_id,
+                                    ),
                                 )
                                 unchanged += 1
-                            existing_rows[record.date] = values
+                            existing_rows[row_key] = values
+
+                        removed = 0
+                        stale_keys = [
+                            key
+                            for key in existing_rows
+                            if key[0] in models_by_date
+                            and key[1] not in models_by_date[key[0]]
+                        ]
+                        for stale_date, stale_model in stale_keys:
+                            connection.execute(
+                                """
+                                DELETE FROM usage_records
+                                WHERE platform = ? AND date = ? AND model_id = ?
+                                """,
+                                (platform, stale_date, stale_model),
+                            )
+                            existing_rows.pop((stale_date, stale_model), None)
+                            removed += 1
 
                         connection.execute(
                             """
@@ -281,6 +364,7 @@ class UsageStore:
                                 inserted=inserted,
                                 updated=updated,
                                 unchanged=unchanged,
+                                removed=removed,
                             )
                         )
                     connection.commit()
@@ -297,19 +381,21 @@ class UsageStore:
     @staticmethod
     def _validate_records(item: PreparedSource) -> None:
         expected_platform = item.adapter.platform
-        seen_dates: set[str] = set()
+        seen_keys: set[tuple[str, str | None]] = set()
         for record in item.records:
             if record.platform != expected_platform:
                 raise DataValidationError(
                     f"{item.source.path}: adapter {expected_platform!r} returned "
                     f"record for platform {record.platform!r}"
                 )
-            if record.date in seen_dates:
+            key = (record.date, record.model_id)
+            if key in seen_keys:
+                model_description = record.model_id or "<unresolved>"
                 raise DataValidationError(
                     f"{item.source.path}: adapter {expected_platform!r} returned "
-                    f"duplicate date {record.date}"
+                    f"duplicate date/model {record.date}/{model_description}"
                 )
-            seen_dates.add(record.date)
+            seen_keys.add(key)
 
     def records(self, *, platform: str | None = None) -> list[UsageRecord]:
         parameters: tuple[object, ...] = ()
@@ -321,10 +407,11 @@ class UsageStore:
             with self._connection() as connection:
                 rows = connection.execute(
                     f"""
-                    SELECT platform, date, input_tokens, output_tokens, cached_tokens
+                    SELECT platform, date, model_id, input_tokens, output_tokens,
+                           cached_tokens
                     FROM usage_records
                     {where}
-                    ORDER BY platform, date
+                    ORDER BY platform, date, model_id
                     """,
                     parameters,
                 ).fetchall()
@@ -337,6 +424,7 @@ class UsageStore:
                 input_tokens=row["input_tokens"],
                 output_tokens=row["output_tokens"],
                 cached_tokens=row["cached_tokens"],
+                model_id=row["model_id"],
             )
             for row in rows
         ]

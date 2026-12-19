@@ -1,0 +1,216 @@
+import { useEffect, useMemo, useState } from "react";
+import { CircleAlertIcon } from "lucide-react";
+
+import { MetricSection } from "@/components/MetricSection";
+import { UsageChartPanel } from "@/components/UsageChart";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { loadUsageRows } from "@/lib/database";
+import {
+  ALL_TOKEN_METRICS,
+  addDays,
+  buildDailyUsage,
+  filterRowsByRange,
+  getAvailableRange,
+  isValidRange,
+  summarizeRows,
+  type ChartDimension,
+  type ChartType,
+  type DateRange,
+  type TokenMetric,
+  type UsageRow,
+} from "@/lib/usage";
+
+const EMPTY_RANGE: DateRange = { start: "", end: "" };
+const RANGE_TABS = ["90天", "30天", "7天"] as const;
+
+type RangeTab = (typeof RANGE_TABS)[number];
+
+interface RangePreset {
+  label: RangeTab;
+  range: DateRange;
+}
+
+function buildRangePresets(availableRange: DateRange | null): RangePreset[] {
+  if (!availableRange) {
+    return [];
+  }
+  const latest = availableRange.end;
+  const clampStart = (candidate: string) =>
+    candidate < availableRange.start ? availableRange.start : candidate;
+  return [
+    {
+      label: "90天",
+      range: { start: clampStart(addDays(latest, -89)), end: latest },
+    },
+    {
+      label: "30天",
+      range: { start: clampStart(addDays(latest, -29)), end: latest },
+    },
+    {
+      label: "7天",
+      range: { start: clampStart(addDays(latest, -6)), end: latest },
+    },
+  ];
+}
+
+export default function App() {
+  const [rows, setRows] = useState<UsageRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [range, setRange] = useState<DateRange>(EMPTY_RANGE);
+  const [dimension, setDimension] = useState<ChartDimension>("token");
+  const [chartType, setChartType] = useState<ChartType>("line");
+  const [selectedMetrics, setSelectedMetrics] = useState<TokenMetric[]>([
+    ...ALL_TOKEN_METRICS,
+  ]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    loadUsageRows(controller.signal)
+      .then((loadedRows) => {
+        setRows(loadedRows);
+        const available = getAvailableRange(loadedRows);
+        const defaultRange = available
+          ? buildRangePresets(available)[0].range
+          : EMPTY_RANGE;
+        setRange((current) =>
+          current.start && current.end
+            ? current
+            : defaultRange,
+        );
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : "读取 usage.sqlite3 失败",
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [reloadToken]);
+
+  const availableRange = useMemo(() => getAvailableRange(rows), [rows]);
+  const rangePresets = useMemo(
+    () => buildRangePresets(availableRange),
+    [availableRange],
+  );
+  const activeRangeTab =
+    rangePresets.find(
+      (preset) =>
+        preset.range.start === range.start && preset.range.end === range.end,
+    )?.label ?? "";
+  const invalidRange =
+    range.start !== "" && range.end !== "" && !isValidRange(range);
+  const filteredRows = useMemo(
+    () => (invalidRange ? [] : filterRowsByRange(rows, range)),
+    [rows, range, invalidRange],
+  );
+  const summary = useMemo(() => summarizeRows(filteredRows), [filteredRows]);
+  const dailyUsage = useMemo(
+    () => (invalidRange ? [] : buildDailyUsage(filteredRows, range)),
+    [filteredRows, range, invalidRange],
+  );
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="mx-auto w-full max-w-[1280px] px-4 py-5 sm:px-6 sm:py-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+            Token Usage
+          </h1>
+          <Tabs
+            value={activeRangeTab}
+            onValueChange={(value) => {
+              const preset = rangePresets.find((item) => item.label === value);
+              if (preset) {
+                setRange(preset.range);
+              }
+            }}
+            aria-label="日期范围"
+          >
+            <TabsList>
+              {RANGE_TABS.map((label) => (
+                <TabsTrigger
+                  key={label}
+                  value={label}
+                  disabled={loading || error !== null || !availableRange}
+                >
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        </div>
+
+        <main className="mt-6 flex flex-col gap-4">
+          {error ? (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertTitle>读取失败</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+              <AlertAction>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setReloadToken((value) => value + 1)}
+                >
+                  重试
+                </Button>
+              </AlertAction>
+            </Alert>
+          ) : (
+            <>
+              <MetricSection
+                summary={summary}
+                loading={loading}
+                invalidRange={invalidRange}
+              />
+              {loading ? (
+                <Card aria-label="正在加载用量趋势">
+                  <CardHeader>
+                    <Skeleton className="h-5 w-20" />
+                    <Skeleton className="h-4 w-36" />
+                  </CardHeader>
+                  <CardContent>
+                    <Skeleton className="h-80 w-full" />
+                  </CardContent>
+                </Card>
+              ) : (
+                <UsageChartPanel
+                  points={dailyUsage}
+                  chartType={chartType}
+                  dimension={dimension}
+                  selectedMetrics={selectedMetrics}
+                  range={range}
+                  summary={summary}
+                  invalidRange={invalidRange}
+                  onChartTypeChange={setChartType}
+                  onDimensionChange={setDimension}
+                  onSelectedMetricsChange={setSelectedMetrics}
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

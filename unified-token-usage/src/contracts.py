@@ -10,6 +10,30 @@ from typing import ClassVar, Sequence
 
 ADAPTER_API_VERSION = 1
 PLATFORM_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
+MODEL_ID_PATTERN = re.compile(
+    r"^[a-z0-9][a-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:@+\-/]*$"
+)
+UNKNOWN_MODEL_ID = "unknown"
+
+
+def validate_model_id(model_id: str) -> str:
+    """Validate a canonical ``vendor/model`` ID.
+
+    ``unknown`` is accepted as the explicit marker used when no model can be
+    determined. Raw model names must be converted before reaching this layer.
+    """
+
+    if not isinstance(model_id, str):
+        raise ValueError("model_id must be a string")
+    candidate = model_id.strip()
+    if candidate == UNKNOWN_MODEL_ID:
+        return candidate
+    if not MODEL_ID_PATTERN.fullmatch(candidate):
+        raise ValueError(
+            "model_id must use the 'vendor/model' format or be 'unknown', "
+            f"got {model_id!r}"
+        )
+    return candidate
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +42,8 @@ class UsageRecord:
 
     ``input_tokens`` is total prompt input, including cache hits and cache
     writes. ``cached_tokens`` is therefore a subset of ``input_tokens``.
+    ``model_id`` is ``vendor/model``, or ``None`` while an older adapter is
+    awaiting the pipeline's fallback resolution.
     """
 
     platform: str
@@ -25,6 +51,7 @@ class UsageRecord:
     input_tokens: int
     output_tokens: int
     cached_tokens: int
+    model_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.platform or not PLATFORM_NAME_PATTERN.fullmatch(self.platform):
@@ -48,6 +75,8 @@ class UsageRecord:
             raise ValueError(
                 "cached_tokens cannot exceed input_tokens when input_tokens includes cache"
             )
+        if self.model_id is not None:
+            validate_model_id(self.model_id)
 
     def as_dict(self) -> dict[str, object]:
         """Return only the canonical output fields."""
@@ -58,6 +87,7 @@ class UsageRecord:
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
             "cached_tokens": self.cached_tokens,
+            "model_id": self.model_id or UNKNOWN_MODEL_ID,
         }
 
 
@@ -67,6 +97,7 @@ class InputSource:
 
     path: Path
     platform_format: str
+    metadata_paths: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "path", Path(self.path))
@@ -74,6 +105,16 @@ class InputSource:
         if not platform_format:
             raise ValueError("platform format cannot be empty")
         object.__setattr__(self, "platform_format", platform_format)
+        raw_metadata_paths = (
+            (self.metadata_paths,)
+            if isinstance(self.metadata_paths, (str, Path))
+            else self.metadata_paths
+        )
+        object.__setattr__(
+            self,
+            "metadata_paths",
+            tuple(Path(path) for path in raw_metadata_paths),
+        )
 
 
 class FileAdapter(ABC):
@@ -86,4 +127,15 @@ class FileAdapter(ABC):
     @abstractmethod
     def parse(self, path: Path) -> Sequence[UsageRecord]:
         """Parse one explicit input file into canonical daily records."""
+
+    def parse_with_metadata(
+        self, path: Path, *, metadata_paths: Sequence[Path] = ()
+    ) -> Sequence[UsageRecord]:
+        """Parse an input together with explicitly supplied metadata files.
+
+        The default keeps older adapters compatible: adapters that do not use
+        companion metadata simply delegate to :meth:`parse`.
+        """
+
+        return self.parse(path)
 

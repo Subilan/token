@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Sequence
 
 from .contracts import InputSource, UsageRecord
 from .errors import DataValidationError, InputFileError
+from .models import effective_model_id, normalize_fallback_model
 from .registry import AdapterRegistry
 from .store import AppliedSource, PreparedSource, UsageStore
 
@@ -21,6 +22,7 @@ class SourceReport:
     inserted: int = 0
     updated: int = 0
     unchanged: int = 0
+    removed: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +45,10 @@ class IngestReport:
     def skipped(self) -> int:
         return sum(item.status == "skipped_duplicate" for item in self.sources)
 
+    @property
+    def removed(self) -> int:
+        return sum(item.removed for item in self.sources)
+
 
 def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -55,12 +61,34 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _source_digest(
+    path: Path,
+    metadata_paths: Sequence[Path],
+    fallback_model: str | None,
+) -> str:
+    """Hash every explicit input that can affect the resulting rows."""
+
+    digest = hashlib.sha256()
+    for label, item in [
+        (b"input", path),
+        *((b"metadata", metadata) for metadata in metadata_paths),
+    ]:
+        digest.update(label)
+        digest.update(b"\0")
+        digest.update(_sha256_file(item).encode("ascii"))
+        digest.update(b"\0")
+    digest.update(b"fallback\0")
+    digest.update((fallback_model or "unknown").encode("utf-8"))
+    return digest.hexdigest()
+
+
 def ingest_sources(
     sources: Sequence[InputSource],
     *,
     store: UsageStore,
     registry: AdapterRegistry | None = None,
     force: bool = False,
+    fallback_model: str | None = None,
 ) -> IngestReport:
     """Parse explicit input pairs and incrementally apply them to ``store``.
 
@@ -69,6 +97,10 @@ def ingest_sources(
     """
 
     adapter_registry = registry or AdapterRegistry()
+    try:
+        normalized_fallback = normalize_fallback_model(fallback_model)
+    except ValueError as exc:
+        raise DataValidationError(str(exc)) from exc
     reports: list[SourceReport | None] = [None] * len(sources)
     prepared: list[PreparedSource] = []
     prepared_indexes: list[int] = []
@@ -78,7 +110,12 @@ def ingest_sources(
         path = source.path
         if not path.exists() or not path.is_file():
             raise InputFileError(f"{path}: input path is not an existing file")
-        digest = _sha256_file(path)
+        for metadata_path in source.metadata_paths:
+            if not metadata_path.exists() or not metadata_path.is_file():
+                raise InputFileError(
+                    f"{metadata_path}: metadata path is not an existing file"
+                )
+        digest = _source_digest(path, source.metadata_paths, normalized_fallback)
 
         if not force and store.has_ingestion(adapter.platform, adapter.version, digest):
             reports[index] = SourceReport(
@@ -90,14 +127,25 @@ def ingest_sources(
             )
             continue
 
-        parsed = tuple(adapter.parse(path))
+        parsed = tuple(
+            adapter.parse_with_metadata(path, metadata_paths=source.metadata_paths)
+        )
         _validate_adapter_records(adapter.platform, path, parsed)
+        resolved_records = tuple(
+            record
+            if record.model_id is not None
+            else replace(
+                record,
+                model_id=effective_model_id(record.model_id, normalized_fallback),
+            )
+            for record in parsed
+        )
         prepared.append(
             PreparedSource(
                 source=source,
                 adapter=adapter,
                 content_sha256=digest,
-                records=parsed,
+                records=resolved_records,
             )
         )
         prepared_indexes.append(index)
@@ -114,7 +162,7 @@ def ingest_sources(
 def _validate_adapter_records(
     platform: str, path: Path, records: Sequence[UsageRecord]
 ) -> None:
-    dates: set[str] = set()
+    keys: set[tuple[str, str | None]] = set()
     for record in records:
         if not isinstance(record, UsageRecord):
             raise DataValidationError(
@@ -124,11 +172,14 @@ def _validate_adapter_records(
             raise DataValidationError(
                 f"{path}: adapter {platform!r} returned platform {record.platform!r}"
             )
-        if record.date in dates:
+        key = (record.date, record.model_id)
+        if key in keys:
+            model_description = record.model_id or "<unresolved>"
             raise DataValidationError(
-                f"{path}: adapter {platform!r} returned duplicate date {record.date}"
+                f"{path}: adapter {platform!r} returned duplicate date/model "
+                f"{record.date}/{model_description}"
             )
-        dates.add(record.date)
+        keys.add(key)
 
 
 def _report_from_applied(result: AppliedSource) -> SourceReport:
@@ -141,4 +192,5 @@ def _report_from_applied(result: AppliedSource) -> SourceReport:
         inserted=result.inserted,
         updated=result.updated,
         unchanged=result.unchanged,
+        removed=result.removed,
     )

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Sequence
 
 from .contracts import InputSource
-from .errors import UnifiedTokenUsageError
+from .errors import DataValidationError, UnifiedTokenUsageError
 from .pipeline import ingest_sources
 from .registry import AdapterRegistry
 from .store import UsageStore, write_unified_export
@@ -26,18 +26,48 @@ def _list_adapters(args: argparse.Namespace) -> int:
 def _ingest(args: argparse.Namespace) -> int:
     registry = _registry(args)
     store = UsageStore(args.store)
-    sources = [
-        InputSource(path=Path(path), platform_format=platform_format)
-        for path, platform_format in args.input
-    ]
-    report = ingest_sources(sources, store=store, registry=registry, force=args.force)
+    metadata_by_platform: dict[str, list[Path]] = {}
+    for platform_format, metadata_path in args.models or []:
+        adapter = registry.resolve(platform_format)
+        metadata_by_platform.setdefault(adapter.platform, []).append(
+            Path(metadata_path)
+        )
+
+    sources: list[InputSource] = []
+    used_metadata_platforms: set[str] = set()
+    for path, platform_format in args.input:
+        adapter = registry.resolve(platform_format)
+        metadata_paths = tuple(metadata_by_platform.get(adapter.platform, ()))
+        if metadata_paths:
+            used_metadata_platforms.add(adapter.platform)
+        sources.append(
+            InputSource(
+                path=Path(path),
+                platform_format=platform_format,
+                metadata_paths=metadata_paths,
+            )
+        )
+    unused_metadata = sorted(set(metadata_by_platform) - used_metadata_platforms)
+    if unused_metadata:
+        raise DataValidationError(
+            "--models was supplied for platform(s) without a matching --input: "
+            + ", ".join(unused_metadata)
+        )
+
+    report = ingest_sources(
+        sources,
+        store=store,
+        registry=registry,
+        force=args.force,
+        fallback_model=args.fallback_model,
+    )
     for source in report.sources:
         detail = (
             "skipped exact duplicate"
             if source.status == "skipped_duplicate"
             else (
                 f"inserted={source.inserted}, updated={source.updated}, "
-                f"unchanged={source.unchanged}"
+                f"unchanged={source.unchanged}, removed={source.removed}"
             )
         )
         print(
@@ -46,7 +76,8 @@ def _ingest(args: argparse.Namespace) -> int:
         )
     print(
         f"total: inserted={report.inserted}, updated={report.updated}, "
-        f"unchanged={report.unchanged}, skipped={report.skipped}"
+        f"unchanged={report.unchanged}, removed={report.removed}, "
+        f"skipped={report.skipped}"
     )
     return 0
 
@@ -105,6 +136,24 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         type=Path,
         help="Additional adapter root using <platform>/<timestamp>/adapter.py.",
+    )
+    ingest.add_argument(
+        "--models",
+        nargs=2,
+        action="append",
+        metavar=("FORMAT", "PATH"),
+        help=(
+            "Explicit companion model metadata for inputs of FORMAT, for example "
+            "'--models qianwenai token-data-raw/qianwenai/models.json'."
+        ),
+    )
+    ingest.add_argument(
+        "--fallback-model",
+        metavar="VENDOR/MODEL",
+        help=(
+            "Model ID used when an input row has no determinable model. "
+            "Without this option such rows are stored as 'unknown'."
+        ),
     )
     ingest.add_argument(
         "--force",

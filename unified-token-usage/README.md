@@ -12,12 +12,13 @@
 
 ## 统一数据格式
 
-每条统一记录包含以下字段，其余模型、用户、Provider、请求次数、费用、积分、工具调用等都丢弃：
+每条统一记录包含以下字段，其余用户、Provider、请求次数、费用、积分、工具调用等都丢弃：
 
 ```json
 {
   "platform": "deepseek",
   "date": "2026-04-27",
+  "model_id": "deepseek/deepseek-v4-pro",
   "input_tokens": 12345,
   "output_tokens": 678,
   "cached_tokens": 9000
@@ -26,6 +27,7 @@
 
 - `platform`：来源平台。
 - `date`：UTC+8 时区下的自然日，格式为 `YYYY-MM-DD`。
+- `model_id`：模型 ID，格式为 `厂商/模型名`，例如 `deepseek/deepseek-v4.1-flash`。无法确定模型且未指定 fallback 时为 `unknown`。
 - `input_tokens`：包含缓存命中和缓存写入的总输入 Token。
 - `output_tokens`：输出 Token。
 - `cached_tokens`：缓存命中/读取 Token，始终是 `input_tokens` 的子集。
@@ -34,10 +36,22 @@
 
 | 平台 | 输入 Token | 输出 Token | 缓存 Token | 说明 |
 |---|---|---|---|---|
-| DeepSeek `deepseek` | `PROMPT_CACHE_HIT_TOKEN + PROMPT_CACHE_MISS_TOKEN` | `RESPONSE_TOKEN` | `PROMPT_CACHE_HIT_TOKEN` | 按日期汇总多个模型/API Key；纯 `cost` 导出不含统一字段，返回 0 条 |
-| OpenCode `opencode` | `input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens` | `output_tokens` | `cache_read_tokens` | 原始 `input_tokens` 为非缓存输入，统一时补齐缓存部分 |
-| 千帆 `qianfan` | `输入 Token` | `输出 Token` | `缓存命中 Token` | 秒级明细按自然日汇总 |
-| 千问 `qianwenai` | `usage_type=input_tokens` | `usage_type=output_tokens` | `usage_type=cached_tokens` | 毫秒时间戳按 UTC+8 转为日期；忽略 `total_tokens`、`image_tokens`、`web_search_count` 等非共同字段 |
+| DeepSeek `deepseek` | `PROMPT_CACHE_HIT_TOKEN + PROMPT_CACHE_MISS_TOKEN` | `RESPONSE_TOKEN` | `PROMPT_CACHE_HIT_TOKEN` | 从 `series[].model` 识别模型，按日期和模型汇总；纯 `cost` 导出返回 0 条 |
+| OpenCode `opencode` | `input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens` | `output_tokens` | `cache_read_tokens` | 从 `model` 识别模型，按日期和模型汇总；原始 `input_tokens` 为非缓存输入 |
+| 千帆 `qianfan` | `输入 Token` | `输出 Token` | `缓存命中 Token` | 从 `模型/工具` 识别模型，按自然日和模型汇总 |
+| 千问 `qianwenai` | `usage_type=input_tokens` | `usage_type=output_tokens` | `usage_type=cached_tokens` | 原始明细不含模型；通过显式 `--models qianwenai <models.json>` 读取模型清单，清单仅对应唯一模型时采用，否则使用 fallback 或 `unknown` |
+
+模型厂商根据模型名前缀推断，例如 `deepseek-*` → `deepseek/`、`glm-*` → `zhipu/`、`qwen-*` → `qwen/`。Router、平台或中转站名称不会被当作模型厂商。无法可靠缩写成 `厂商/模型名` 的条目不会猜测。
+
+## 模型回退
+
+`ingest` 支持用 `--fallback-model` 指定无法确定模型时的缺省模型 ID：
+
+```bash
+--fallback-model deepseek/deepseek-v4.1-flash
+```
+
+不传该参数时，缺省值为 `unknown`。fallback 也属于增量去重依据，修改模型清单或 fallback 后再次导入同一文件会更新已有记录。
 
 ## 使用方式
 
@@ -53,7 +67,9 @@ python3 -m src ingest \
   --input /path/to/deepseek/2026-04.json deepseek \
   --input /path/to/opencode/usage-90d.csv opencode \
   --input /path/to/qianfan/usage.csv qianfan \
-  --input /path/to/qianwenai/data.json qianwenai
+  --input /path/to/qianwenai/data.json qianwenai \
+  --models qianwenai /path/to/qianwenai/models.json \
+  --fallback-model deepseek/deepseek-v4.1-flash
 
 python3 -m src export \
   --store /path/to/usage.sqlite3 \
@@ -71,17 +87,26 @@ from src import InputSource, UsageStore, ingest_sources
 
 sources = [
     InputSource(Path("/any/location/export.json"), "deepseek"),
-    InputSource(Path("/another/location/usage.csv"), "qianfan@20261219T073004Z"),
+    InputSource(
+        Path("/another/location/qianwenai/data.json"),
+        "qianwenai",
+        metadata_paths=(Path("/another/location/qianwenai/models.json"),),
+    ),
 ]
 store = UsageStore("/any/location/usage.sqlite3")
-report = ingest_sources(sources, store=store)
+report = ingest_sources(
+    sources,
+    store=store,
+    fallback_model="deepseek/deepseek-v4.1-flash",
+)
 ```
 
 ## 增量更新与去重
 
-- 存储以 `(platform, date)` 为主键：同一平台同一天只存在一条统一记录。
-- 每个输入文件按日期先做适配器内汇总，再作为一次快照/局部更新写入：新日期插入，重叠日期更新，文件未覆盖的旧日期保持不变。
+- 存储以 `(platform, date, model_id)` 为主键：同一平台、同一天可以为多个模型分别保留记录。
+- 每个输入文件按日期和模型先做适配器内汇总，再作为一次快照/局部更新写入：新键插入，重叠键更新，同一日期下已消失的模型行会移除，文件未覆盖的旧日期保持不变。
 - 相同平台、相同适配器版本、相同文件内容（SHA-256）再次导入时会直接跳过。
+- 输入文件、显式模型元数据和 fallback 共同参与去重摘要；其中任一项变化都会触发重新导入。
 - 相同日期来自不同平台时会分别保留，不会互相覆盖。
 - 即使使用 `--force` 重新解析，相同数值也不会产生重复行。
 - 一批输入会在写库前全部完成解析和校验，全部成功后才在同一事务中提交，坏文件不会造成部分写入。
@@ -112,7 +137,8 @@ class NextDeepSeekAdapter(FileAdapter):
     version = "20261220T000000Z"
 
     def parse(self, path: Path) -> list[UsageRecord]:
-        # 在这里实现新格式解析；只返回统一字段。
+        # 在这里实现新格式解析；model_id 使用 "厂商/模型名"，
+        # 无法确定时保留 None，由 pipeline 应用 fallback。
         return []
 
 
