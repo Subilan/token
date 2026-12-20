@@ -3,9 +3,12 @@ import { createRoot } from "react-dom/client";
 
 import App from "./App";
 import "./index.css";
+import { ThemeProvider } from "@/components/theme-provider";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <ThemeProvider defaultTheme="system" storageKey="token-use-view-theme">
+      <App />
+    </ThemeProvider>
   </StrictMode>,
 );

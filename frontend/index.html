@@ -31,7 +31,8 @@
           (preference === "system" &&
             window.matchMedia("(prefers-color-scheme: dark)").matches);
         const root = document.documentElement;
-        root.classList.toggle("dark", useDark);
+        root.classList.remove("light", "dark");
+        root.classList.add(useDark ? "dark" : "light");
         root.style.colorScheme = useDark ? "dark" : "light";
         document
           .querySelector('meta[name="theme-color"]')

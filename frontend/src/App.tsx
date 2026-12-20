@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { CircleAlertIcon } from "lucide-react";
 
 import { MetricSection } from "@/components/MetricSection";
+import { ModeToggle } from "@/components/mode-toggle";
 import { OverallUsageCharts } from "@/components/OverallUsageCharts";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { UsageChartPanel } from "@/components/UsageChart";
 import {
   Alert,
@@ -141,7 +141,7 @@ export default function App() {
             {isAllRange ? "整体使用情况" : formatRangeLabel(range)}
           </h1>
           <div className="flex items-center gap-2">
-            <ThemeToggle />
+            <ModeToggle />
             <Tabs
               value={availableRange ? selectedRangeTab : ""}
               onValueChange={(value) => {
