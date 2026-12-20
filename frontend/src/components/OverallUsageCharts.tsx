@@ -1,13 +1,15 @@
 import { ChartPieIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Cell, Pie, PieChart } from "recharts";
 
 import {
   Card,
+  CardAction,
   CardContent,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   ChartContainer,
   ChartTooltip,
@@ -21,6 +23,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Label } from "@/components/ui/label";
 import { formatCompactTokens, formatPercent } from "@/lib/format";
 import {
   buildHarnessTokenProportions,
@@ -115,6 +118,7 @@ interface DistributionPieCardProps {
   legendLabel: string;
   items: DistributionItem[];
   animate: boolean;
+  headerAction?: ReactNode;
 }
 
 function DistributionPieCard({
@@ -123,6 +127,7 @@ function DistributionPieCard({
   legendLabel,
   items,
   animate,
+  headerAction,
 }: DistributionPieCardProps) {
   const chartConfig = useMemo<ChartConfig>(
     () =>
@@ -150,6 +155,7 @@ function DistributionPieCard({
         <CardTitle role="heading" aria-level={2}>
           {title}
         </CardTitle>
+        {headerAction && <CardAction>{headerAction}</CardAction>}
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-5">
         <ChartContainer
@@ -195,16 +201,20 @@ function DistributionPieCard({
 interface OverallUsageChartsProps {
   rows: UsageRow[];
   summary: UsageSummary;
+  mergeDeepSeekModels: boolean;
+  onMergeDeepSeekModelsChange: (checked: boolean) => void;
 }
 
 export function OverallUsageCharts({
   rows,
   summary,
+  mergeDeepSeekModels,
+  onMergeDeepSeekModelsChange,
 }: OverallUsageChartsProps) {
   const prefersReducedMotion = usePrefersReducedMotion();
   const modelProportions = useMemo(
-    () => buildModelTokenProportions(rows),
-    [rows],
+    () => buildModelTokenProportions(rows, { mergeDeepSeekModels }),
+    [rows, mergeDeepSeekModels],
   );
   const harnessProportions = useMemo(
     () => buildHarnessTokenProportions(rows),
@@ -266,6 +276,23 @@ export function OverallUsageCharts({
         legendLabel="模型 Token 占比明细"
         items={modelItems}
         animate={!prefersReducedMotion}
+        headerAction={
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="merge-deepseek-models"
+              checked={mergeDeepSeekModels}
+              onCheckedChange={(checked) =>
+                onMergeDeepSeekModelsChange(checked === true)
+              }
+            />
+            <Label
+              htmlFor="merge-deepseek-models"
+              className="cursor-pointer text-sm font-normal text-muted-foreground"
+            >
+              合并DeepSeek系列模型
+            </Label>
+          </div>
+        }
       />
       <DistributionPieCard
         title="Harness Token 分布"

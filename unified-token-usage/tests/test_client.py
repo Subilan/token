@@ -10,6 +10,7 @@ from io import StringIO
 
 from src.client.adapters import DEFAULT_ADAPTERS
 from src.client.cli import build_parser
+from src.client.models import normalize_model_id
 from src.client.store import ClientUsageStore
 from src.client.sync import sync_usage
 
@@ -324,6 +325,16 @@ class ClientAdapterTests(unittest.TestCase):
             paths = adapter.convention_paths(self.home)
             self.assertTrue(paths)
             self.assertTrue(all(path == self.home or self.home in path.parents for path in paths))
+
+    def test_qianfan_code_latest_collapses_into_deepseek_flash(self) -> None:
+        self.assertEqual(
+            normalize_model_id("qianfan-code-latest"),
+            "deepseek/deepseek-flash",
+        )
+        self.assertEqual(
+            normalize_model_id("qianfan/qianfan-code-latest"),
+            "deepseek/deepseek-flash",
+        )
 
     def test_sync_uses_conventions_normalizes_and_keeps_a_strict_client_schema(self) -> None:
         self._write_all_fixtures()

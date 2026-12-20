@@ -79,6 +79,7 @@ export default function App() {
   const [selectedMetrics, setSelectedMetrics] = useState<TokenMetric[]>([
     ...ALL_TOKEN_METRICS,
   ]);
+  const [mergeDeepSeekModels, setMergeDeepSeekModels] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -217,6 +218,8 @@ export default function App() {
                 <OverallUsageCharts
                   rows={filteredRows}
                   summary={summary}
+                  mergeDeepSeekModels={mergeDeepSeekModels}
+                  onMergeDeepSeekModelsChange={setMergeDeepSeekModels}
                 />
               ) : (
                 <>
@@ -234,6 +237,8 @@ export default function App() {
                     <OverallUsageCharts
                       rows={filteredRows}
                       summary={summary}
+                      mergeDeepSeekModels={mergeDeepSeekModels}
+                      onMergeDeepSeekModelsChange={setMergeDeepSeekModels}
                     />
                   )}
                 </>

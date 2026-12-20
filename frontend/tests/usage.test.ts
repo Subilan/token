@@ -7,10 +7,13 @@ import {
   buildHarnessTokenProportions,
   buildModelTokenProportions,
   buildTokenProportions,
+  DEEPSEEK_FLASH_MODEL_ID,
+  DEEPSEEK_PRO_MODEL_ID,
   estimateRowCost,
   filterRowsByRange,
   getAvailableRange,
   getHarnessLabel,
+  getModelDistributionId,
   isValidRange,
   summarizeRows,
   type UsageRow,
@@ -161,6 +164,76 @@ describe("usage calculations", () => {
     expect(buildModelTokenProportions([])).toEqual([]);
   });
 
+  it("optionally merges DeepSeek flash and pro model variants", () => {
+    const mergeRows: UsageRow[] = [
+      ...rows,
+      {
+        ...rows[0],
+        modelId: "deepseek/deepseek-v4-pro",
+        inputTokens: 1_000_000,
+        outputTokens: 0,
+        cachedTokens: 0,
+      },
+      {
+        ...rows[0],
+        modelId: "deepseek/deepseek-v5-pro-preview",
+        inputTokens: 300_000,
+        outputTokens: 0,
+        cachedTokens: 0,
+      },
+      {
+        ...rows[0],
+        modelId: "deepseek/deepseek-chat",
+        inputTokens: 100_000,
+        outputTokens: 0,
+        cachedTokens: 0,
+      },
+      {
+        ...rows[0],
+        modelId: "zhipu/flash-pro",
+        inputTokens: 50_000,
+        outputTokens: 0,
+        cachedTokens: 0,
+      },
+    ];
+
+    expect(getModelDistributionId("deepseek/deepseek-v4.1-flash", false)).toBe(
+      "deepseek/deepseek-v4.1-flash",
+    );
+    expect(getModelDistributionId("deepseek/deepseek-v4.1-flash", true)).toBe(
+      DEEPSEEK_FLASH_MODEL_ID,
+    );
+    expect(getModelDistributionId("deepseek/deepseek-v4-pro", true)).toBe(
+      DEEPSEEK_PRO_MODEL_ID,
+    );
+    expect(getModelDistributionId("zhipu/flash-pro", true)).toBe(
+      "zhipu/flash-pro",
+    );
+
+    const proportions = buildModelTokenProportions(mergeRows, {
+      mergeDeepSeekModels: true,
+    });
+    const total = 5_270_000;
+
+    expect(
+      proportions.map(({ modelId, totalTokens }) => ({
+        modelId,
+        totalTokens,
+      })),
+    ).toEqual([
+      { modelId: DEEPSEEK_FLASH_MODEL_ID, totalTokens: 3_300_000 },
+      { modelId: DEEPSEEK_PRO_MODEL_ID, totalTokens: 1_300_000 },
+      { modelId: "zhipu/glm-5.3", totalTokens: 520_000 },
+      { modelId: "deepseek/deepseek-chat", totalTokens: 100_000 },
+      { modelId: "zhipu/flash-pro", totalTokens: 50_000 },
+    ]);
+    expect(proportions[0].ratio).toBeCloseTo(3_300_000 / total, 10);
+    expect(proportions[1].ratio).toBeCloseTo(1_300_000 / total, 10);
+    expect(
+      proportions.reduce((sum, proportion) => sum + proportion.ratio, 0),
+    ).toBeCloseTo(1, 10);
+  });
+
   it("aggregates total tokens by harness and sorts them from largest to smallest", () => {
     const proportions = buildHarnessTokenProportions([
       ...rows,
@@ -203,7 +276,7 @@ describe("usage calculations", () => {
     expect(getHarnessLabel("codex")).toBe("Codex");
     expect(getHarnessLabel("claude-code")).toBe("Claude Code");
     expect(getHarnessLabel("pi")).toBe("Pi");
-    expect(getHarnessLabel("oh-my-pi")).toBe("oh my pi");
+    expect(getHarnessLabel("oh-my-pi")).toBe("omp");
     expect(getHarnessLabel("opencode")).toBe("OpenCode");
     expect(getHarnessLabel("custom-harness")).toBe("custom-harness");
   });

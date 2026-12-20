@@ -83,9 +83,9 @@ CREATE TABLE sync_log (
 - 日期统一按 UTC+8 自然日聚合，格式为 `YYYY-MM-DD`。
 - `input_tokens` 是包含缓存命中和缓存写入的总输入，`cached_tokens` 是其缓存命中子集。
 - `output_tokens` 是总输出；推理 token 若属于输出组成，不重复累加。
-- `model_id` 统一为 `vendor/model` 或显式的 `unknown`。目前为两个无法从常见前缀推断的
-  harness 模型保留了明确别名：`qianfan-code-latest` → `qianfan/qianfan-code-latest`，
-  `big-pickle` → `opencode/big-pickle`。
+- `model_id` 统一为 `vendor/model` 或显式的 `unknown`。`qianfan-code-latest` 是千帆订阅的
+  透明路由别名，统一归并到 `deepseek/deepseek-flash`，不再单独保留；`big-pickle` 保留
+  明确别名 `opencode/big-pickle`。
 - Codex 按 `response_id` 去重；Claude Code 按 `message.id` 去重
   （同一响应的多个内容块会重复写入）；Pi 和 oh my pi 按会话条目 `id` 去重；
   OpenCode 直接使用 `message` 主键行。

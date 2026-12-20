@@ -55,10 +55,11 @@ VENDOR_PREFIXES: tuple[tuple[str, str], ...] = (
     ("step", "stepfun"),
 )
 
-# Harness-local aliases that cannot be inferred from a known vendor prefix.
-# Keeping explicit aliases preserves a useful model dimension without guessing.
+# Harness-local aliases that cannot be inferred from a known vendor prefix,
+# plus opaque subscription aliases that should collapse into a canonical model.
 EXPLICIT_MODEL_ALIASES = {
-    "qianfan-code-latest": "qianfan/qianfan-code-latest",
+    "qianfan-code-latest": "deepseek/deepseek-flash",
+    "qianfan/qianfan-code-latest": "deepseek/deepseek-flash",
     "big-pickle": "opencode/big-pickle",
 }
 

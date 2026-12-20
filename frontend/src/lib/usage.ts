@@ -43,6 +43,10 @@ export interface ModelTokenProportion {
   ratio: number;
 }
 
+export interface BuildModelTokenProportionsOptions {
+  mergeDeepSeekModels?: boolean;
+}
+
 export interface HarnessTokenProportion {
   harness: string;
   totalTokens: number;
@@ -63,6 +67,25 @@ export const ALL_TOKEN_METRICS: readonly TokenMetric[] = Object.freeze([
   "uncachedInput",
   "output",
 ]);
+
+export const DEEPSEEK_FLASH_MODEL_ID = "deepseek/deepseek-flash";
+export const DEEPSEEK_PRO_MODEL_ID = "deepseek/deepseek-pro";
+
+export function getModelDistributionId(
+  modelId: string,
+  mergeDeepSeekModels: boolean,
+): string {
+  if (!mergeDeepSeekModels) {
+    return modelId;
+  }
+  if (/^deepseek\/.*flash/.test(modelId)) {
+    return DEEPSEEK_FLASH_MODEL_ID;
+  }
+  if (/^deepseek\/.*pro/.test(modelId)) {
+    return DEEPSEEK_PRO_MODEL_ID;
+  }
+  return modelId;
+}
 
 export function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -184,15 +207,21 @@ export function buildTokenProportions(
 
 export function buildModelTokenProportions(
   rows: readonly UsageRow[],
+  options: BuildModelTokenProportionsOptions = {},
 ): ModelTokenProportion[] {
+  const { mergeDeepSeekModels = false } = options;
   const totalsByModel = new Map<string, number>();
 
   for (const row of rows) {
     const { cachedInput, uncachedInput } = splitInputTokens(row);
     const totalTokens = cachedInput + uncachedInput + row.outputTokens;
-    totalsByModel.set(
+    const modelId = getModelDistributionId(
       row.modelId,
-      (totalsByModel.get(row.modelId) ?? 0) + totalTokens,
+      mergeDeepSeekModels,
+    );
+    totalsByModel.set(
+      modelId,
+      (totalsByModel.get(modelId) ?? 0) + totalTokens,
     );
   }
 
@@ -347,7 +376,7 @@ export const HARNESS_METADATA: Readonly<Record<string, HarnessMetadata>> =
       label: "Pi",
     }),
     "oh-my-pi": Object.freeze({
-      label: "oh my pi",
+      label: "omp",
     }),
     opencode: Object.freeze({
       label: "OpenCode",
