@@ -1,7 +1,7 @@
 import { ChartPieIcon } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Cell, Pie, PieChart } from "recharts";
+import { memo, useMemo, type ReactNode } from "react";
 
+import { DistributionDonut } from "@/components/DistributionDonut";
 import {
   Card,
   CardAction,
@@ -11,12 +11,6 @@ import {
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart";
-import {
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -25,6 +19,7 @@ import {
 } from "@/components/ui/empty";
 import { Label } from "@/components/ui/label";
 import { formatCompactTokens, formatPercent } from "@/lib/format";
+import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import {
   buildHarnessTokenProportions,
   buildModelTokenProportions,
@@ -57,26 +52,6 @@ interface DistributionItem {
 interface DistributionLegendProps {
   items: DistributionItem[];
   label: string;
-}
-
-function usePrefersReducedMotion(): boolean {
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
-    typeof window === "undefined"
-      ? false
-      : window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    );
-    const handleChange = () =>
-      setPrefersReducedMotion(mediaQuery.matches);
-    mediaQuery.addEventListener("change", handleChange);
-    return () => mediaQuery.removeEventListener("change", handleChange);
-  }, []);
-
-  return prefersReducedMotion;
 }
 
 function DistributionLegend({ items, label }: DistributionLegendProps) {
@@ -121,7 +96,7 @@ interface DistributionPieCardProps {
   headerAction?: ReactNode;
 }
 
-function DistributionPieCard({
+const DistributionPieCard = memo(function DistributionPieCard({
   title,
   ariaLabel,
   legendLabel,
@@ -129,26 +104,6 @@ function DistributionPieCard({
   animate,
   headerAction,
 }: DistributionPieCardProps) {
-  const chartConfig = useMemo<ChartConfig>(
-    () =>
-      Object.fromEntries(
-        items.map((item) => [
-          item.configKey,
-          { label: item.label, color: item.color },
-        ]),
-      ),
-    [items],
-  );
-  const pieData = useMemo(
-    () =>
-      items.map((item) => ({
-        configKey: item.configKey,
-        value: item.value,
-        fill: item.color,
-      })),
-    [items],
-  );
-
   return (
     <Card className="h-full overflow-hidden">
       <CardHeader className="gap-1">
@@ -158,45 +113,21 @@ function DistributionPieCard({
         {headerAction && <CardAction>{headerAction}</CardAction>}
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-5">
-        <ChartContainer
-          config={chartConfig}
+        <div
           className="mx-auto aspect-square h-52 w-full max-w-[220px]"
           aria-label={ariaLabel}
         >
-          <PieChart accessibilityLayer>
-            <ChartTooltip
-              content={
-                <ChartTooltipContent indicator="dot" nameKey="configKey" />
-              }
-            />
-            <Pie
-              data={pieData}
-              dataKey="value"
-              nameKey="configKey"
-              startAngle={90}
-              endAngle={-270}
-              innerRadius="58%"
-              outerRadius="90%"
-              paddingAngle={1.5}
-              cornerRadius={4}
-              stroke="var(--background)"
-              strokeWidth={2}
-              isAnimationActive={animate}
-              animationBegin={0}
-              animationDuration={900}
-              animationEasing="ease-out"
-            >
-              {pieData.map((entry) => (
-                <Cell key={entry.configKey} fill={entry.fill} />
-              ))}
-            </Pie>
-          </PieChart>
-        </ChartContainer>
+          <DistributionDonut
+            items={items}
+            animate={animate}
+            ariaLabel={ariaLabel}
+          />
+        </div>
         <DistributionLegend items={items} label={legendLabel} />
       </CardContent>
     </Card>
   );
-}
+});
 
 interface OverallUsageChartsProps {
   rows: UsageRow[];
@@ -205,7 +136,7 @@ interface OverallUsageChartsProps {
   onMergeDeepSeekModelsChange: (checked: boolean) => void;
 }
 
-export function OverallUsageCharts({
+export const OverallUsageCharts = memo(function OverallUsageCharts({
   rows,
   summary,
   mergeDeepSeekModels,
@@ -303,4 +234,4 @@ export function OverallUsageCharts({
       />
     </section>
   );
-}
+});
