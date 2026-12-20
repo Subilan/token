@@ -1,17 +1,23 @@
-"""Normalize token usage exports from versioned, pluggable adapters."""
+"""Normalize local coding-harness usage into the client SQLite store."""
 
-from .contracts import FileAdapter, InputSource, UsageRecord
-from .pipeline import IngestReport, SourceReport, ingest_sources
-from .registry import AdapterRegistry
-from .store import UsageStore
+from .client import (
+    AppliedSnapshot,
+    ClientUsageRecord,
+    ClientUsageStore,
+    HarnessAdapter,
+    HarnessSnapshot,
+    HarnessSyncReport,
+    SyncReport,
+    sync_usage,
+)
 
 __all__ = [
-    "AdapterRegistry",
-    "FileAdapter",
-    "IngestReport",
-    "InputSource",
-    "SourceReport",
-    "UsageRecord",
-    "UsageStore",
-    "ingest_sources",
+    "AppliedSnapshot",
+    "ClientUsageRecord",
+    "ClientUsageStore",
+    "HarnessAdapter",
+    "HarnessSnapshot",
+    "HarnessSyncReport",
+    "SyncReport",
+    "sync_usage",
 ]

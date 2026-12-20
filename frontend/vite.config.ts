@@ -6,7 +6,9 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
-const databaseFile = fileURLToPath(new URL("../usage.sqlite3", import.meta.url));
+const databaseFile = fileURLToPath(
+  new URL("../usage-client.sqlite3", import.meta.url),
+);
 
 function usageDatabasePlugin(): Plugin {
   let command: "build" | "serve" = "serve";
@@ -30,7 +32,7 @@ function usageDatabasePlugin(): Plugin {
           request.url ?? "/",
           "http://localhost",
         ).pathname;
-        if (!pathname.endsWith("/usage.sqlite3")) {
+        if (!pathname.endsWith("/usage-client.sqlite3")) {
           next();
           return;
         }
@@ -52,7 +54,7 @@ function usageDatabasePlugin(): Plugin {
       this.addWatchFile(databaseFile);
       this.emitFile({
         type: "asset",
-        fileName: "usage.sqlite3",
+        fileName: "usage-client.sqlite3",
         source: readFileSync(databaseFile),
       });
     },

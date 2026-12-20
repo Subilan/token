@@ -9,11 +9,11 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from src.cli import main
-from src.contracts import InputSource
-from src.errors import DataValidationError
-from src.pipeline import ingest_sources
-from src.store import UsageStore, write_unified_export
+from src.server.cli import main
+from src.server.contracts import InputSource
+from src.server.errors import DataValidationError
+from src.server.pipeline import ingest_sources
+from src.server.store import UsageStore, write_unified_export
 
 
 OPENCODE_HEADER = (

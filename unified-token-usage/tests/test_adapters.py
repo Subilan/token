@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.contracts import UsageRecord
-from src.errors import DataValidationError
-from src.registry import AdapterRegistry
+from src.server.contracts import UsageRecord
+from src.server.errors import DataValidationError
+from src.server.registry import AdapterRegistry
 
 
 class AdapterTests(unittest.TestCase):

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "unified-token-usage"
 version = "0.1.0"
-description = "Versioned, pluggable adapters for normalizing token usage exports."
+description = "Normalize local coding-harness token usage; deprecated server export adapters remain for compatibility."
 requires-python = ">=3.11"
 dependencies = []
 
@@ -16,4 +16,4 @@ unified-token-usage = "src.cli:main"
 include = ["src*"]
 
 [tool.setuptools.package-data]
-src = ["adapters/*/*/adapter.py"]
+src = ["server/adapters/*/*/adapter.py"]

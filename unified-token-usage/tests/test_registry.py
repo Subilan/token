@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.errors import AdapterRegistryError
-from src.registry import AdapterRegistry
+from src.server.errors import AdapterRegistryError
+from src.server.registry import AdapterRegistry
 
 
 class RegistryTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class RegistryTests(unittest.TestCase):
             (version_dir / "helper.py").write_text("RECORDS = []\n", encoding="utf-8")
             (version_dir / "adapter.py").write_text(
                 "from .helper import RECORDS\n"
-                "from src.contracts import FileAdapter\n"
+                "from src.server.contracts import FileAdapter\n"
                 "class NewDeepSeekAdapter(FileAdapter):\n"
                 "    platform = 'deepseek'\n"
                 "    version = '20261220T000000Z'\n"

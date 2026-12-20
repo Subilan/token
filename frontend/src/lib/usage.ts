@@ -1,8 +1,7 @@
 import { getModelPrice } from "../data/pricing";
 
 export interface UsageRow {
-  platform: string;
-  provider: string;
+  harness: string;
   date: string;
   modelId: string;
   inputTokens: number;
@@ -29,7 +28,7 @@ export interface UsageSummary {
   unpricedModels: string[];
   rowCount: number;
   modelCount: number;
-  platformCount: number;
+  harnessCount: number;
 }
 
 export interface TokenProportion {
@@ -44,8 +43,8 @@ export interface ModelTokenProportion {
   ratio: number;
 }
 
-export interface ProviderTokenProportion {
-  provider: string;
+export interface HarnessTokenProportion {
+  harness: string;
   totalTokens: number;
   ratio: number;
 }
@@ -129,7 +128,7 @@ export function summarizeRows(rows: readonly UsageRow[]): UsageSummary {
   let unpricedRowCount = 0;
   const unpricedModels = new Set<string>();
   const models = new Set<string>();
-  const platforms = new Set<string>();
+  const harnesses = new Set<string>();
 
   for (const row of rows) {
     const { cachedInput, uncachedInput } = splitInputTokens(row);
@@ -137,7 +136,7 @@ export function summarizeRows(rows: readonly UsageRow[]): UsageSummary {
     totalUncachedInput += uncachedInput;
     totalOutput += row.outputTokens;
     models.add(row.modelId);
-    platforms.add(row.platform);
+    harnesses.add(row.harness);
 
     const cost = estimateRowCost(row);
     if (cost === null) {
@@ -160,7 +159,7 @@ export function summarizeRows(rows: readonly UsageRow[]): UsageSummary {
     unpricedModels: [...unpricedModels].sort(),
     rowCount: rows.length,
     modelCount: models.size,
-    platformCount: platforms.size,
+    harnessCount: harnesses.size,
   };
 }
 
@@ -214,35 +213,34 @@ export function buildModelTokenProportions(
     );
 }
 
-export function buildProviderTokenProportions(
+export function buildHarnessTokenProportions(
   rows: readonly UsageRow[],
-): ProviderTokenProportion[] {
-  const totalsByProvider = new Map<string, number>();
+): HarnessTokenProportion[] {
+  const totalsByHarness = new Map<string, number>();
 
   for (const row of rows) {
     const { cachedInput, uncachedInput } = splitInputTokens(row);
     const totalTokens = cachedInput + uncachedInput + row.outputTokens;
-    const provider = getProviderGroup(row.provider);
-    totalsByProvider.set(
-      provider,
-      (totalsByProvider.get(provider) ?? 0) + totalTokens,
+    totalsByHarness.set(
+      row.harness,
+      (totalsByHarness.get(row.harness) ?? 0) + totalTokens,
     );
   }
 
-  const total = [...totalsByProvider.values()].reduce(
+  const total = [...totalsByHarness.values()].reduce(
     (sum, totalTokens) => sum + totalTokens,
     0,
   );
-  return [...totalsByProvider.entries()]
-    .map(([provider, totalTokens]) => ({
-      provider,
+  return [...totalsByHarness.entries()]
+    .map(([harness, totalTokens]) => ({
+      harness,
       totalTokens,
       ratio: total > 0 ? totalTokens / total : 0,
     }))
     .sort(
       (left, right) =>
         right.totalTokens - left.totalTokens ||
-        left.provider.localeCompare(right.provider),
+        left.harness.localeCompare(right.harness),
     );
 }
 
@@ -333,72 +331,29 @@ export const TOKEN_METRIC_LABELS: Readonly<Record<TokenMetric, string>> =
     output: "输出",
   });
 
-export type ProviderBillingType = "postpaid" | "plan";
-
-export interface ProviderMetadata {
+export interface HarnessMetadata {
   label: string;
-  billingType: ProviderBillingType;
 }
 
-export const PROVIDER_METADATA: Readonly<Record<string, ProviderMetadata>> =
+export const HARNESS_METADATA: Readonly<Record<string, HarnessMetadata>> =
   Object.freeze({
-    "opencode-go": Object.freeze({
-      label: "OpenCode Go",
-      billingType: "plan",
+    codex: Object.freeze({
+      label: "Codex",
     }),
-    deepseek: Object.freeze({
-      label: "DeepSeek",
-      billingType: "postpaid",
+    "claude-code": Object.freeze({
+      label: "Claude Code",
     }),
-    commandcode: Object.freeze({
-      label: "Command Code",
-      billingType: "plan",
+    pi: Object.freeze({
+      label: "Pi",
     }),
-    qianwen: Object.freeze({
-      label: "千问AI平台",
-      billingType: "plan",
+    "oh-my-pi": Object.freeze({
+      label: "oh my pi",
     }),
-    "baidu-qianfan": Object.freeze({
-      label: "百度千帆",
-      billingType: "plan",
+    opencode: Object.freeze({
+      label: "OpenCode",
     }),
   });
 
-export const PROVIDER_BILLING_LABELS: Readonly<
-  Record<ProviderBillingType, string>
-> = Object.freeze({
-  postpaid: "按量计费",
-  plan: "Plan",
-});
-
-export const PROVIDER_LABELS: Readonly<Record<string, string>> = Object.freeze(
-  Object.fromEntries(
-    Object.entries(PROVIDER_METADATA).map(([provider, metadata]) => [
-      provider,
-      metadata.label,
-    ]),
-  ),
-);
-
-export function getProviderMetadata(provider: string): ProviderMetadata | null {
-  return (
-    PROVIDER_METADATA[provider] ??
-    PROVIDER_METADATA[getProviderGroup(provider)] ??
-    null
-  );
-}
-
-export function getProviderGroup(provider: string): string {
-  const separator = provider.indexOf("/");
-  return separator === -1 ? provider : provider.slice(0, separator);
-}
-
-export function getProviderLabel(provider: string): string {
-  return getProviderMetadata(provider)?.label ?? provider;
-}
-
-export function getProviderBillingType(
-  provider: string,
-): ProviderBillingType | null {
-  return getProviderMetadata(provider)?.billingType ?? null;
+export function getHarnessLabel(harness: string): string {
+  return HARNESS_METADATA[harness]?.label ?? harness;
 }

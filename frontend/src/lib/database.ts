@@ -19,19 +19,19 @@ async function getSqlConstructor() {
 }
 
 function databaseUrl(): string {
-  return new URL("usage.sqlite3", document.baseURI).toString();
+  return new URL("usage-client.sqlite3", document.baseURI).toString();
 }
 
 function asNonNegativeInteger(value: SqlValue, field: string): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    throw new Error(`usage.sqlite3 字段 ${field} 不是有效的非负整数`);
+    throw new Error(`usage-client.sqlite3 字段 ${field} 不是有效的非负整数`);
   }
   return value;
 }
 
 function asString(value: SqlValue, field: string): string {
   if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`usage.sqlite3 字段 ${field} 不是有效文本`);
+    throw new Error(`usage-client.sqlite3 字段 ${field} 不是有效文本`);
   }
   return value;
 }
@@ -40,25 +40,18 @@ function readRows(database: Database): UsageRow[] {
   const tableInfo = database.exec("PRAGMA table_info(usage_records)");
   const columns = tableInfo[0]?.values.map((row) => String(row[1])) ?? [];
   if (columns.length === 0) {
-    throw new Error("usage.sqlite3 中不存在 usage_records 表");
+    throw new Error("usage-client.sqlite3 中不存在 usage_records 表");
   }
-  const modelColumn = columns.includes("model_id")
-    ? "model_id"
-    : "'unknown' AS model_id";
-  const providerColumn = columns.includes("provider")
-    ? "provider"
-    : "platform AS provider";
   const statement = database.prepare(`
     SELECT
-      platform,
-      ${providerColumn},
+      harness,
       date,
-      ${modelColumn},
+      model_id,
       input_tokens,
       output_tokens,
       cached_tokens
     FROM usage_records
-    ORDER BY date ASC, platform ASC, model_id ASC
+    ORDER BY date ASC, harness ASC, model_id ASC
   `);
 
   const rows: UsageRow[] = [];
@@ -68,11 +61,12 @@ function readRows(database: Database): UsageRow[] {
       const inputTokens = asNonNegativeInteger(raw.input_tokens, "input_tokens");
       const cachedTokens = asNonNegativeInteger(raw.cached_tokens, "cached_tokens");
       if (cachedTokens > inputTokens) {
-        throw new Error("usage.sqlite3 中存在 cached_tokens 大于 input_tokens 的记录");
+        throw new Error(
+          "usage-client.sqlite3 中存在 cached_tokens 大于 input_tokens 的记录",
+        );
       }
       rows.push({
-        platform: asString(raw.platform, "platform"),
-        provider: asString(raw.provider, "provider"),
+        harness: asString(raw.harness, "harness"),
         date: asString(raw.date, "date"),
         modelId: asString(raw.model_id, "model_id"),
         inputTokens,
@@ -92,7 +86,7 @@ export async function loadUsageRows(signal?: AbortSignal): Promise<UsageRow[]> {
     fetch(databaseUrl(), { cache: "no-store", signal }),
   ]);
   if (!response.ok) {
-    throw new Error(`读取 usage.sqlite3 失败（HTTP ${response.status}）`);
+    throw new Error(`读取 usage-client.sqlite3 失败（HTTP ${response.status}）`);
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
   let database: Database | null = null;
@@ -103,7 +97,7 @@ export async function loadUsageRows(signal?: AbortSignal): Promise<UsageRow[]> {
     if (error instanceof Error) {
       throw error;
     }
-    throw new Error("无法解析 usage.sqlite3");
+    throw new Error("无法解析 usage-client.sqlite3");
   } finally {
     database?.close();
   }

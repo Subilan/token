@@ -93,7 +93,7 @@ export default function App() {
         setError(
           reason instanceof Error
             ? reason.message
-            : "读取 usage.sqlite3 失败",
+            : "读取 usage-client.sqlite3 失败",
         );
       })
       .finally(() => {

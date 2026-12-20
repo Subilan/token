@@ -4,16 +4,13 @@ import { getModelPrice } from "../src/data/pricing";
 import {
   addDays,
   buildDailyUsage,
+  buildHarnessTokenProportions,
   buildModelTokenProportions,
-  buildProviderTokenProportions,
   buildTokenProportions,
   estimateRowCost,
   filterRowsByRange,
   getAvailableRange,
-  getProviderBillingType,
-  getProviderGroup,
-  getProviderLabel,
-  PROVIDER_BILLING_LABELS,
+  getHarnessLabel,
   isValidRange,
   summarizeRows,
   type UsageRow,
@@ -21,8 +18,7 @@ import {
 
 const rows: UsageRow[] = [
   {
-    platform: "qianfan",
-    provider: "baidu-qianfan",
+    harness: "codex",
     date: "2026-11-26",
     modelId: "deepseek/deepseek-v4.1-flash-1017",
     inputTokens: 1_000_000,
@@ -30,8 +26,7 @@ const rows: UsageRow[] = [
     cachedTokens: 750_000,
   },
   {
-    platform: "qianfan",
-    provider: "baidu-qianfan",
+    harness: "codex",
     date: "2026-11-26",
     modelId: "zhipu/glm-5.3",
     inputTokens: 500_000,
@@ -39,8 +34,7 @@ const rows: UsageRow[] = [
     cachedTokens: 100_000,
   },
   {
-    platform: "opencode",
-    provider: "opencode-go",
+    harness: "opencode",
     date: "2026-11-28",
     modelId: "deepseek/deepseek-v4.1-flash",
     inputTokens: 2_000_000,
@@ -61,8 +55,7 @@ describe("usage calculations", () => {
   it("prices Command Code GPT rows using the documented USD-to-CNY conversion", () => {
     const sol = {
       ...rows[0],
-      platform: "commandcode",
-      provider: "commandcode/vercel-ai-gateway",
+      harness: "codex",
       modelId: "openai/gpt-5.6-sol",
       inputTokens: 45_995,
       outputTokens: 22,
@@ -70,8 +63,7 @@ describe("usage calculations", () => {
     };
     const luna = {
       ...rows[0],
-      platform: "commandcode",
-      provider: "commandcode/openai",
+      harness: "claude-code",
       modelId: "openai/gpt-6-luna",
       inputTokens: 24_022,
       outputTokens: 76,
@@ -116,7 +108,7 @@ describe("usage calculations", () => {
     expect(summary.estimatedCost).toBeCloseTo(1.33 + 3.96 + 2.66, 8);
     expect(summary.unpricedRowCount).toBe(0);
     expect(summary.modelCount).toBe(3);
-    expect(summary.platformCount).toBe(2);
+    expect(summary.harnessCount).toBe(2);
   });
 
   it("builds proportions for the three token categories", () => {
@@ -142,8 +134,7 @@ describe("usage calculations", () => {
       },
       {
         ...rows[0],
-        platform: "qianwenai",
-        provider: "qianwen",
+        harness: "pi",
       },
     ]);
 
@@ -170,8 +161,8 @@ describe("usage calculations", () => {
     expect(buildModelTokenProportions([])).toEqual([]);
   });
 
-  it("aggregates total tokens by provider and sorts them from largest to smallest", () => {
-    const proportions = buildProviderTokenProportions([
+  it("aggregates total tokens by harness and sorts them from largest to smallest", () => {
+    const proportions = buildHarnessTokenProportions([
       ...rows,
       {
         ...rows[0],
@@ -179,35 +170,23 @@ describe("usage calculations", () => {
       },
       {
         ...rows[0],
-        platform: "qianwenai",
-        provider: "qianwen",
-      },
-      {
-        ...rows[0],
-        platform: "commandcode",
-        provider: "commandcode/pareto",
-      },
-      {
-        ...rows[0],
-        platform: "commandcode",
-        provider: "commandcode/novita",
+        harness: "pi",
       },
     ]);
 
     expect(
-      proportions.map(({ provider, totalTokens }) => ({
-        provider,
+      proportions.map(({ harness, totalTokens }) => ({
+        harness,
         totalTokens,
       })),
     ).toEqual([
-      { provider: "baidu-qianfan", totalTokens: 2_720_000 },
-      { provider: "commandcode", totalTokens: 2_200_000 },
-      { provider: "opencode-go", totalTokens: 2_200_000 },
-      { provider: "qianwen", totalTokens: 1_100_000 },
+      { harness: "codex", totalTokens: 2_720_000 },
+      { harness: "opencode", totalTokens: 2_200_000 },
+      { harness: "pi", totalTokens: 1_100_000 },
     ]);
-    expect(proportions[0].ratio).toBeCloseTo(2_720_000 / 8_220_000, 10);
-    expect(proportions[1].ratio).toBeCloseTo(2_200_000 / 8_220_000, 10);
-    expect(buildProviderTokenProportions([])).toEqual([]);
+    expect(proportions[0].ratio).toBeCloseTo(2_720_000 / 6_020_000, 10);
+    expect(proportions[1].ratio).toBeCloseTo(2_200_000 / 6_020_000, 10);
+    expect(buildHarnessTokenProportions([])).toEqual([]);
   });
 
   it("reports an unpriced model count instead of silently hiding missing prices", () => {
@@ -220,29 +199,13 @@ describe("usage calculations", () => {
     expect(summary.unpricedModels).toEqual(["deepseek/unpriced-model"]);
   });
 
-  it("translates known provider identifiers and preserves unknown ones", () => {
-    expect(getProviderLabel("opencode-go")).toBe("OpenCode Go");
-    expect(getProviderLabel("deepseek")).toBe("DeepSeek");
-    expect(getProviderLabel("commandcode")).toBe("Command Code");
-    expect(getProviderLabel("commandcode/pareto")).toBe("Command Code");
-    expect(getProviderLabel("qianwen")).toBe("千问AI平台");
-    expect(getProviderLabel("baidu-qianfan")).toBe("百度千帆");
-    expect(getProviderLabel("openrouter")).toBe("openrouter");
-    expect(getProviderGroup("commandcode/pareto")).toBe("commandcode");
-    expect(getProviderGroup("deepseek")).toBe("deepseek");
-  });
-
-  it("assigns billing types and display labels to known providers", () => {
-    expect(getProviderBillingType("opencode-go")).toBe("plan");
-    expect(getProviderBillingType("deepseek")).toBe("postpaid");
-    expect(getProviderBillingType("commandcode/pareto")).toBe("plan");
-    expect(getProviderBillingType("qianwen")).toBe("plan");
-    expect(getProviderBillingType("baidu-qianfan")).toBe("plan");
-    expect(getProviderBillingType("openrouter")).toBeNull();
-    expect(PROVIDER_BILLING_LABELS).toEqual({
-      postpaid: "按量计费",
-      plan: "Plan",
-    });
+  it("translates known harness identifiers and preserves unknown ones", () => {
+    expect(getHarnessLabel("codex")).toBe("Codex");
+    expect(getHarnessLabel("claude-code")).toBe("Claude Code");
+    expect(getHarnessLabel("pi")).toBe("Pi");
+    expect(getHarnessLabel("oh-my-pi")).toBe("oh my pi");
+    expect(getHarnessLabel("opencode")).toBe("OpenCode");
+    expect(getHarnessLabel("custom-harness")).toBe("custom-harness");
   });
 
   it("filters and expands a date range into continuous daily points", () => {

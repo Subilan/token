@@ -2,10 +2,10 @@ import { ChartPieIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Cell, Pie, PieChart } from "recharts";
 
-import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -22,29 +22,14 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { formatCompactTokens, formatPercent } from "@/lib/format";
 import {
-  formatCompactTokens,
-  formatPercent,
-} from "@/lib/format";
-import {
-  PROVIDER_BILLING_LABELS,
-  TOKEN_METRIC_LABELS,
+  buildHarnessTokenProportions,
   buildModelTokenProportions,
-  buildProviderTokenProportions,
-  buildTokenProportions,
-  getProviderMetadata,
-  type ProviderBillingType,
-  type TokenMetric,
+  getHarnessLabel,
   type UsageRow,
   type UsageSummary,
 } from "@/lib/usage";
-import { cn } from "@/lib/utils";
-
-const TOKEN_COLORS: Readonly<Record<TokenMetric, string>> = Object.freeze({
-  cachedInput: "var(--chart-cached-input)",
-  uncachedInput: "var(--chart-uncached-input)",
-  output: "var(--chart-output)",
-});
 
 const DISTRIBUTION_COLORS = [
   "var(--chart-model-1)",
@@ -59,15 +44,9 @@ const DISTRIBUTION_COLORS = [
   "var(--chart-model-10)",
 ] as const;
 
-interface DistributionChip {
-  label: string;
-  billingType: ProviderBillingType;
-}
-
 interface DistributionItem {
   configKey: string;
   label: string;
-  chip?: DistributionChip;
   value: number;
   ratio: number;
   color: string;
@@ -100,41 +79,29 @@ function usePrefersReducedMotion(): boolean {
 
 function DistributionLegend({ items, label }: DistributionLegendProps) {
   return (
-    <ul aria-label={label} className="grid gap-2">
+    <ul aria-label={label} className="grid min-w-0 gap-2.5">
       {items.map((item) => (
-        <li key={item.configKey} className="flex items-center gap-3">
+        <li
+          key={item.configKey}
+          className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3"
+        >
           <span
             aria-hidden="true"
-            className="size-2.5 shrink-0 rounded-[3px]"
+            className="size-2.5 rounded-full"
             style={{ backgroundColor: item.color }}
           />
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <p
-                className="min-w-0 truncate text-sm font-medium text-foreground"
-                title={item.label}
-              >
-                {item.label}
-              </p>
-              {item.chip && (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "h-5 shrink-0 px-2 text-[11px]",
-                    item.chip.billingType === "plan"
-                      ? "border-primary/30 bg-primary/10 text-primary"
-                      : "border-border bg-muted/50 text-muted-foreground",
-                  )}
-                >
-                  {item.chip.label}
-                </Badge>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground tabular-nums">
+          <div className="min-w-0">
+            <p
+              className="truncate text-sm font-medium leading-5 text-foreground"
+              title={item.label}
+            >
+              {item.label}
+            </p>
+            <p className="text-xs leading-4 text-muted-foreground tabular-nums">
               {formatCompactTokens(item.value)} Token
             </p>
           </div>
-          <span className="shrink-0 text-sm font-medium text-foreground tabular-nums">
+          <span className="text-sm font-semibold text-foreground tabular-nums">
             {formatPercent(item.ratio)}
           </span>
         </li>
@@ -145,6 +112,7 @@ function DistributionLegend({ items, label }: DistributionLegendProps) {
 
 interface DistributionPieCardProps {
   title: string;
+  description: string;
   ariaLabel: string;
   legendLabel: string;
   items: DistributionItem[];
@@ -153,6 +121,7 @@ interface DistributionPieCardProps {
 
 function DistributionPieCard({
   title,
+  description,
   ariaLabel,
   legendLabel,
   items,
@@ -179,16 +148,17 @@ function DistributionPieCard({
   );
 
   return (
-    <Card className="h-full">
-      <CardHeader>
+    <Card className="h-full overflow-hidden">
+      <CardHeader className="gap-1">
         <CardTitle role="heading" aria-level={2}>
           {title}
         </CardTitle>
+        <CardDescription className="tabular-nums">{description}</CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-4">
+      <CardContent className="grid flex-1 gap-5 sm:grid-cols-[minmax(190px,220px)_minmax(0,1fr)] sm:items-center">
         <ChartContainer
           config={chartConfig}
-          className="mx-auto aspect-auto h-56 w-full max-w-[300px]"
+          className="mx-auto aspect-square h-52 w-full max-w-[220px]"
           aria-label={ariaLabel}
         >
           <PieChart accessibilityLayer>
@@ -203,7 +173,10 @@ function DistributionPieCard({
               nameKey="configKey"
               startAngle={90}
               endAngle={-270}
-              outerRadius="88%"
+              innerRadius="58%"
+              outerRadius="90%"
+              paddingAngle={1.5}
+              cornerRadius={4}
               stroke="var(--background)"
               strokeWidth={2}
               isAnimationActive={animate}
@@ -233,28 +206,13 @@ export function OverallUsageCharts({
   summary,
 }: OverallUsageChartsProps) {
   const prefersReducedMotion = usePrefersReducedMotion();
-  const tokenProportions = useMemo(
-    () => buildTokenProportions(summary),
-    [summary],
-  );
   const modelProportions = useMemo(
     () => buildModelTokenProportions(rows),
     [rows],
   );
-  const providerProportions = useMemo(
-    () => buildProviderTokenProportions(rows),
+  const harnessProportions = useMemo(
+    () => buildHarnessTokenProportions(rows),
     [rows],
-  );
-  const tokenItems = useMemo<DistributionItem[]>(
-    () =>
-      tokenProportions.map((item) => ({
-        configKey: item.key,
-        label: TOKEN_METRIC_LABELS[item.key],
-        value: item.value,
-        ratio: item.ratio,
-        color: TOKEN_COLORS[item.key],
-      })),
-    [tokenProportions],
   );
   const modelItems = useMemo<DistributionItem[]>(
     () =>
@@ -267,30 +225,19 @@ export function OverallUsageCharts({
       })),
     [modelProportions],
   );
-  const providerItems = useMemo<DistributionItem[]>(
+  const harnessItems = useMemo<DistributionItem[]>(
     () =>
-      providerProportions.map((item, index) => {
-        const metadata = getProviderMetadata(item.provider);
-        return {
-          configKey: `provider-${index}`,
-          label: metadata?.label ?? item.provider,
-          chip: metadata
-            ? {
-                label: PROVIDER_BILLING_LABELS[metadata.billingType],
-                billingType: metadata.billingType,
-              }
-            : undefined,
-          value: item.totalTokens,
-          ratio: item.ratio,
-          color: DISTRIBUTION_COLORS[index % DISTRIBUTION_COLORS.length],
-        };
-      }),
-    [providerProportions],
+      harnessProportions.map((item, index) => ({
+        configKey: `harness-${index}`,
+        label: getHarnessLabel(item.harness),
+        value: item.totalTokens,
+        ratio: item.ratio,
+        color: DISTRIBUTION_COLORS[index % DISTRIBUTION_COLORS.length],
+      })),
+    [harnessProportions],
   );
-  const totalTokens = tokenProportions.reduce(
-    (sum, item) => sum + item.value,
-    0,
-  );
+  const totalTokens =
+    summary.totalCachedInput + summary.totalUncachedInput + summary.totalOutput;
 
   if (rows.length === 0 || totalTokens <= 0) {
     return (
@@ -315,27 +262,22 @@ export function OverallUsageCharts({
   return (
     <section
       aria-label="整体用量分布"
-      className="grid gap-4 lg:grid-cols-3"
+      className="grid gap-4 lg:grid-cols-2"
     >
       <DistributionPieCard
-        title="Token 比例"
-        ariaLabel="三种 Token 比例饼图"
-        legendLabel="Token 类型占比明细"
-        items={tokenItems}
-        animate={!prefersReducedMotion}
-      />
-      <DistributionPieCard
-        title="模型 Token 比例"
-        ariaLabel="按模型划分的总 Token 比例饼图"
+        title="模型 Token 分布"
+        description={`${formatCompactTokens(totalTokens)} Token · ${modelItems.length} 个模型`}
+        ariaLabel="按模型划分的总 Token 比例环形图"
         legendLabel="模型 Token 占比明细"
         items={modelItems}
         animate={!prefersReducedMotion}
       />
       <DistributionPieCard
-        title="Provider Token 比例"
-        ariaLabel="按 Provider 划分的总 Token 比例饼图"
-        legendLabel="Provider Token 占比明细"
-        items={providerItems}
+        title="Harness Token 分布"
+        description={`${formatCompactTokens(totalTokens)} Token · ${harnessItems.length} 个 Harness`}
+        ariaLabel="按 Harness 划分的总 Token 比例环形图"
+        legendLabel="Harness Token 占比明细"
+        items={harnessItems}
         animate={!prefersReducedMotion}
       />
     </section>
