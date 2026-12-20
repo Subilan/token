@@ -132,6 +132,9 @@ export default function App() {
         : buildDailyUsage(filteredRows, range),
     [filteredRows, range, invalidRange, isAllRange],
   );
+  const hasTokenUsage =
+    summary.totalCachedInput + summary.totalUncachedInput + summary.totalOutput >
+    0;
 
   return (
     <div className="min-h-screen bg-background">
@@ -216,16 +219,24 @@ export default function App() {
                   summary={summary}
                 />
               ) : (
-                <UsageChartPanel
-                  points={dailyUsage}
-                  dimension={dimension}
-                  selectedMetrics={selectedMetrics}
-                  range={range}
-                  summary={summary}
-                  invalidRange={invalidRange}
-                  onDimensionChange={setDimension}
-                  onSelectedMetricsChange={setSelectedMetrics}
-                />
+                <>
+                  <UsageChartPanel
+                    points={dailyUsage}
+                    dimension={dimension}
+                    selectedMetrics={selectedMetrics}
+                    range={range}
+                    summary={summary}
+                    invalidRange={invalidRange}
+                    onDimensionChange={setDimension}
+                    onSelectedMetricsChange={setSelectedMetrics}
+                  />
+                  {hasTokenUsage && (
+                    <OverallUsageCharts
+                      rows={filteredRows}
+                      summary={summary}
+                    />
+                  )}
+                </>
               )}
             </>
           )}

@@ -5,7 +5,6 @@ import { Cell, Pie, PieChart } from "recharts";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -112,7 +111,6 @@ function DistributionLegend({ items, label }: DistributionLegendProps) {
 
 interface DistributionPieCardProps {
   title: string;
-  description: string;
   ariaLabel: string;
   legendLabel: string;
   items: DistributionItem[];
@@ -121,7 +119,6 @@ interface DistributionPieCardProps {
 
 function DistributionPieCard({
   title,
-  description,
   ariaLabel,
   legendLabel,
   items,
@@ -153,9 +150,8 @@ function DistributionPieCard({
         <CardTitle role="heading" aria-level={2}>
           {title}
         </CardTitle>
-        <CardDescription className="tabular-nums">{description}</CardDescription>
       </CardHeader>
-      <CardContent className="grid flex-1 gap-5 sm:grid-cols-[minmax(190px,220px)_minmax(0,1fr)] sm:items-center">
+      <CardContent className="flex flex-1 flex-col gap-5">
         <ChartContainer
           config={chartConfig}
           className="mx-auto aspect-square h-52 w-full max-w-[220px]"
@@ -266,7 +262,6 @@ export function OverallUsageCharts({
     >
       <DistributionPieCard
         title="模型 Token 分布"
-        description={`${formatCompactTokens(totalTokens)} Token · ${modelItems.length} 个模型`}
         ariaLabel="按模型划分的总 Token 比例环形图"
         legendLabel="模型 Token 占比明细"
         items={modelItems}
@@ -274,7 +269,6 @@ export function OverallUsageCharts({
       />
       <DistributionPieCard
         title="Harness Token 分布"
-        description={`${formatCompactTokens(totalTokens)} Token · ${harnessItems.length} 个 Harness`}
         ariaLabel="按 Harness 划分的总 Token 比例环形图"
         legendLabel="Harness Token 占比明细"
         items={harnessItems}
