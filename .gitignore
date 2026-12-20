@@ -1,5 +1,6 @@
 token-data-raw/
 output/
+.vercel/
 __pycache__/
 *.py[cod]
 node_modules/
