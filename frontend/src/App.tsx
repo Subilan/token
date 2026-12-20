@@ -94,7 +94,7 @@ export default function App() {
         setError(
           reason instanceof Error
             ? reason.message
-            : "读取 usage-client.sqlite3 失败",
+            : "读取用量数据失败",
         );
       })
       .finally(() => {
@@ -142,7 +142,7 @@ export default function App() {
       <div className="mx-auto w-full max-w-[1280px] px-4 py-5 sm:px-6 sm:py-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="min-h-7 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-            {isAllRange ? "整体使用情况" : formatRangeLabel(range)}
+            {isAllRange ? "全部" : formatRangeLabel(range)}
           </h1>
           <div className="flex items-center gap-2">
             <ModeToggle />
