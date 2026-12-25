@@ -1,3 +1,5 @@
 # TokenUsageView
 
-Personal token usage stats web UI. Live at https://t.hskl.me.
+自用的Token使用情况统计界面，可在线查看：https://t.hskl.me。
+
+Personal token usage stats webpage, live at https://t.hskl.me.
