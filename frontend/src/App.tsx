@@ -36,6 +36,7 @@ const EMPTY_RANGE: DateRange = { start: "", end: "" };
 const RANGE_TABS = ["全部", "90天", "30天", "7天"] as const;
 
 type RangeTab = (typeof RANGE_TABS)[number];
+const DEFAULT_RANGE_TAB: RangeTab = "7天";
 
 interface RangePreset {
   label: RangeTab;
@@ -75,7 +76,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [selectedRangeTab, setSelectedRangeTab] =
-    useState<RangeTab>("90天");
+    useState<RangeTab>(DEFAULT_RANGE_TAB);
   const [dimension, setDimension] = useState<ChartDimension>("token");
   const [selectedMetrics, setSelectedMetrics] = useState<TokenMetric[]>([
     ...ALL_TOKEN_METRICS,
