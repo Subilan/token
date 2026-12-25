@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CircleAlertIcon } from "lucide-react";
 
+import { AboutDialog } from "@/components/about-dialog";
 import { MetricSection } from "@/components/MetricSection";
 import { ModeToggle } from "@/components/mode-toggle";
 import { OverallUsageCharts } from "@/components/OverallUsageCharts";
@@ -145,6 +146,7 @@ export default function App() {
             {isAllRange ? "全部" : formatRangeLabel(range)}
           </h1>
           <div className="flex items-center gap-2">
+            <AboutDialog />
             <ModeToggle />
             <Tabs
               value={availableRange ? selectedRangeTab : ""}

@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
+import packageJson from "./package.json" with { type: "json" };
 import { loadUsageRowsFromDatabase } from "./build/usage-database.ts";
 
 const databaseFile = fileURLToPath(
@@ -60,6 +61,9 @@ function usageDatabasePlugin(): Plugin {
 
 export default defineConfig({
   base: "./",
+  define: {
+    __APP_VERSION__: JSON.stringify(packageJson.version),
+  },
   plugins: [react(), tailwindcss(), usageDatabasePlugin()],
   resolve: {
     alias: {
